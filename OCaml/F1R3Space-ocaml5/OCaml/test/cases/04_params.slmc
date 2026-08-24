@@ -1,0 +1,17 @@
+parameter;
+parameter max_threads;
+parameter max_threads 500;
+parameter max_threads;
+parameter check_counter on;
+parameter check_counter;
+parameter show_time off;
+parameter show_time;
+trace;
+defproc T = tau.0;
+list procs;
+show T;
+check T |= <tau> void;
+clear;
+list procs;
+help;
+quit;

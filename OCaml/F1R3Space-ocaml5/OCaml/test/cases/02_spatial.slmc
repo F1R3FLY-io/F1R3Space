@@ -1,0 +1,20 @@
+defproc P = a!(b) | c?(x).0;
+defproc Q = new n in (n!(n) | n?(y).0);
+defproc R = 0;
+check R |= void;
+check R |= 0;
+check P |= 1 | 1;
+check P |= 2;
+check P |= >1;
+check P |= <2;
+check P |= not void;
+check P |= true | true;
+
+check Q |= reveal n.true;
+check Q |= revealall n.true;
+check Q |= hidden n.true;
+check Q |= fresh z.true;
+check P |= @ a;
+check P |= @ zz;
+check P |= inside true;
+quit;

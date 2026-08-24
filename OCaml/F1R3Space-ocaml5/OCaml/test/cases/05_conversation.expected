@@ -1,0 +1,36 @@
+
+*** SPATIAL LOGIC MODEL CHECKER ***
+***        v2.01-Nov-09         ***
+
+> > > > 
+- Listing process Client -
+
+defproc cc Client(s,) = 
+new n.s <= (
+req!(n).
+end) 
+
+> 
+- Listing process Server -
+
+defproc cc Server() = 
+def s => (
+req?(x).
+x^!(x).
+end) 
+
+> 
+- Listing process Sys -
+
+defproc cc Sys() = 
+context c {
+end} 
+
+> 
+<<< Incorrect usage of Sys: Number of arguments and parameters differ! >>>
+
+> 
+<<< Incorrect usage of Server: Number of arguments and parameters differ! >>>
+
+> 
+Exiting...

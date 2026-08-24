@@ -1,0 +1,18 @@
+defproc Buffer(i,o) = i?(x).o!(x).Buffer(i,o);
+defproc Ring(a,b) = new c in (Buffer(a,c) | Buffer(c,b));
+defproc Loop(a) = new c in (Buffer(a,c) | Buffer(c,a));
+defprop deadlock_free = maxfix X.(<> true and [] X);
+defprop live = minfix Y.(<> true or <*> Y);
+check Loop(a) |= deadlock_free;
+check Loop(a) |= live;
+check Ring(a,b) |= <a?(z)> true;
+check Ring(a,b) |= [a?(z)] true;
+check Ring(a,b) |= <?> true;
+check Ring(a,b) |= <!> true;
+check Ring(a,b) |= [!] false;
+check Ring(a,b) |= <a?> true;
+check Ring(a,b) |= <tau> true;
+check Ring(a,b) |= [tau] true;
+check Loop(a) |= eventually <tau> true;
+check Loop(a) |= always <*> true;
+quit;

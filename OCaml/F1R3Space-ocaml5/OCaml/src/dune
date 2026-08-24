@@ -1,0 +1,27 @@
+; Ported SLMC sources, OCaml 5.5-clean.
+;
+; This tree is upstream OCaml/sl-mc-v2.01/ plus ../upstream-to-ocaml5.patch
+; and NOTHING else. The pristine import stays untouched as the provenance
+; anchor; `dune test` in ../provenance/ re-derives this tree from it.
+;
+; mcmenu.ml does not exist upstream: mcmenu.mli declares types only, so no
+; module block is referenced at link time.
+
+(ocamllex mclexer)
+(ocamlyacc mcparser)
+
+(library
+ (name slmc)
+ (public_name slmc)
+ (wrapped false)                        ; keeps `open Checker` verbatim
+ (modules :standard \ mcmain)
+ (modules_without_implementation mcmenu)
+ (flags (:standard -w +a-4-8-9-11-26-27-32-33-35-39-40-41-42-44-45-70)))
+
+(executable
+ (name mcmain)
+ (public_name slmc)
+ (package slmc)
+ (modules mcmain)
+ (libraries slmc)
+ (flags (:standard -w +a-4-8-9-11-26-27-32-33-35-39-40-41-42-44-45-70)))

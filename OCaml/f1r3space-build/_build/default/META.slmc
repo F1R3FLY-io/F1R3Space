@@ -1,0 +1,6 @@
+description = ""
+requires = ""
+archive(byte) = "slmc.cma"
+archive(native) = "slmc.cmxa"
+plugin(byte) = "slmc.cma"
+plugin(native) = "slmc.cmxs"

@@ -1,0 +1,20 @@
+(lang dune 3.6)
+(name slmc)
+(generate_opam_files true)
+
+(source (github F1R3FLY-io/F1R3Space))
+(license GPL-2.0-only)
+(authors "Hugo Torres Vieira" "Luis Caires" "Ruben Viegas")
+(maintainers "F1R3FLY.io")
+
+(package
+ (name slmc)
+ (synopsis "Spatial Logic Model Checker (SLMC) v2.01 -- buildable import")
+ (description
+  "Dune-buildable import of the SLMC v2.01 OCaml sources from
+   http://ctp.di.fct.unl.pt/SLMC/ , used as the reference oracle for the
+   F1R3Space Rust port. Upstream sources under OCaml/ are byte-identical
+   to the released distribution.")
+ (depends
+  (ocaml (>= 4.08))
+  (dune (>= 3.6))))

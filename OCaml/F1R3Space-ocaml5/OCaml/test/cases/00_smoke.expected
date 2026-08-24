@@ -1,0 +1,22 @@
+
+*** SPATIAL LOGIC MODEL CHECKER ***
+***        v2.01-Nov-09         ***
+
+> > > > 
+Processing...
+
+* Process Ring(a,b) does not satisfy the formula deadlock_free *
+> 
+Processing...
+
+* Process Ring(a,b) does not satisfy the formula (1 | 1) *
+> 
+Processing...
+
+* Process Ring(a,b) satisfies the formula not (void) *
+> 
+Processing...
+
+* Process Ring(a,b) satisfies the formula reveal c.(true) *
+> 
+Exiting...

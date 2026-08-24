@@ -1,0 +1,14 @@
+
+*** SPATIAL LOGIC MODEL CHECKER ***
+***        v2.01-Nov-09         ***
+
+> > > > 
+Processing...
+
+* Process Dir satisfies the formula deadlockfree *
+> > > > > > 
+Processing...
+
+* Process Dir satisfies the formula always (live) *
+> 
+Exiting...

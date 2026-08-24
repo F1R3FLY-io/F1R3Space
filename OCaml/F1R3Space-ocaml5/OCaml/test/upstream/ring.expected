@@ -1,0 +1,14 @@
+
+*** SPATIAL LOGIC MODEL CHECKER ***
+***        v2.01-Nov-09         ***
+
+> > > > 
+Processing...
+
+* Process System satisfies the formula always (eventually (void)) *
+> > > > 
+Processing...
+
+* Process System satisfies the formula always (ring) *
+> 
+Exiting...

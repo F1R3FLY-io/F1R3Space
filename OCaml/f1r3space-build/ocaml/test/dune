@@ -1,0 +1,14 @@
+; Golden-output corpus. Each cases/NAME.slmc is fed to the checker on stdin
+; and its stdout diffed against cases/NAME.expected.
+;   dune test      -- run
+;   dune promote   -- accept new output as the golden file
+; The SAME corpus drives the Rust port's conformance suite.
+
+(rule
+ (with-stdout-to gossip.out
+  (with-stdin-from %{dep:cases/gossip.slmc}
+   (run %{exe:../mcmain.exe}))))
+
+(rule
+ (alias runtest)
+ (action (diff cases/gossip.expected gossip.out)))

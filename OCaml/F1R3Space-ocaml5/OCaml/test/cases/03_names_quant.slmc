@@ -1,0 +1,11 @@
+defproc S(a,b) = a!(b).0 | b?(w).0;
+defprop same(x,y) = x == y;
+defprop diff(x,y) = x != y;
+check S(a,b) |= same(a,a);
+check S(a,b) |= same(a,b);
+check S(a,b) |= diff(a,b);
+check S(a,b) |= exists z.(@ z);
+check S(a,b) |= forall z.(true);
+check S(a,b) |= exists z.(<z?> true);
+check S(a,b) |= forall z.(<z!> true);
+quit;

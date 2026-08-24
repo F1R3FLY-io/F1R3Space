@@ -1,0 +1,34 @@
+
+*** SPATIAL LOGIC MODEL CHECKER ***
+***        v2.01-Nov-09         ***
+
+> > > > 
+Processing...
+
+* Process S(a,b) satisfies the formula same(a,a) *
+> 
+Processing...
+
+* Process S(a,b) does not satisfy the formula same(a,b) *
+> 
+Processing...
+
+* Process S(a,b) satisfies the formula diff(a,b) *
+> 
+Processing...
+
+* Process S(a,b) satisfies the formula exists z.(@z) *
+> 
+Processing...
+
+* Process S(a,b) satisfies the formula forall z.(true) *
+> 
+Processing...
+
+* Process S(a,b) satisfies the formula exists z.(<z?> (true)) *
+> 
+Processing...
+
+* Process S(a,b) does not satisfy the formula forall z.(<z!> (true)) *
+> 
+Exiting...

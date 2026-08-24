@@ -1,0 +1,96 @@
+; Golden-output tests. `dune test` runs them; `dune promote` accepts new output.
+;
+; upstream/  the five published examples from http://ctp.di.fct.unl.pt/SLMC/
+;            verbatim, byte-for-byte as distributed. See upstream/README.md.
+; cases/     synthetic cases covering connectives the examples do not reach.
+;
+; Every case runs under run-case.sh, which supplies stdin and enforces a
+; portable wall-clock limit so a hanging case fails instead of stalling.
+
+(rule
+ (with-stdout-to upstream-arrow.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:upstream/arrow.slmc} 300)))
+
+(rule
+ (alias runtest)
+ (action (diff upstream/arrow.expected upstream-arrow.out)))
+
+(rule
+ (with-stdout-to upstream-choreography.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:upstream/choreography.slmc} 300)))
+
+(rule
+ (alias runtest)
+ (action (diff upstream/choreography.expected upstream-choreography.out)))
+
+(rule
+ (with-stdout-to upstream-gossip.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:upstream/gossip.slmc} 300)))
+
+(rule
+ (alias runtest)
+ (action (diff upstream/gossip.expected upstream-gossip.out)))
+
+(rule
+ (with-stdout-to upstream-phones.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:upstream/phones.slmc} 300)))
+
+(rule
+ (alias runtest)
+ (action (diff upstream/phones.expected upstream-phones.out)))
+
+(rule
+ (with-stdout-to upstream-ring.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:upstream/ring.slmc} 300)))
+
+(rule
+ (alias runtest)
+ (action (diff upstream/ring.expected upstream-ring.out)))
+
+(rule
+ (with-stdout-to cases-00_smoke.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/00_smoke.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/00_smoke.expected cases-00_smoke.out)))
+
+(rule
+ (with-stdout-to cases-01_behavioural.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/01_behavioural.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/01_behavioural.expected cases-01_behavioural.out)))
+
+(rule
+ (with-stdout-to cases-02_spatial.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/02_spatial.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/02_spatial.expected cases-02_spatial.out)))
+
+(rule
+ (with-stdout-to cases-03_names_quant.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/03_names_quant.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/03_names_quant.expected cases-03_names_quant.out)))
+
+(rule
+ (with-stdout-to cases-04_params.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/04_params.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/04_params.expected cases-04_params.out)))
+
+(rule
+ (with-stdout-to cases-05_conversation.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/05_conversation.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/05_conversation.expected cases-05_conversation.out)))

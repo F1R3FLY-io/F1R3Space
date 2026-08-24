@@ -1,0 +1,10 @@
+/* Conversation Calculus fragment: context, this, up-communication, def */
+defproc cc Client(s) = new n . s <= (req!(n).end);
+defproc cc Server = def s => req?(x).x^!(x).end;
+defproc cc Sys = context c { end };
+show Client;
+show Server;
+show Sys;
+check Sys |= void;
+check Server |= <*> true;
+quit;

@@ -1,0 +1,18 @@
+
+*** SPATIAL LOGIC MODEL CHECKER ***
+***        v2.01-Nov-09         ***
+
+> > > > > > > > > > > > > 
+Processing...
+
+* Process System satisfies the formula sGlobalDescription *
+> > 
+Processing...
+
+* Process System satisfies the formula aLive *
+> > > > > 
+Processing...
+
+* Process System satisfies the formula raceFree *
+> 
+Exiting...
