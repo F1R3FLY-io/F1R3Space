@@ -76,11 +76,39 @@ scripts, which is what the tool actually ships.
 ## Running
 
 ```
-make test                    # goldens for these plus ../cases/
-dune promote                 # accept new output after an intentional change
+make test          # runs the corpus and PRINTS a per-case summary
+make test-verbose  # same, plus the full output of every case
+make test-quiet    # dune-native; silent on success. What CI runs.
+make promote       # accept new output after an intentional change
 ```
+
+`dune test` on its own is silent when everything passes -- that is dune's
+convention, and it makes "13 passed" indistinguishable from "0 ran".
+`make test` exists so a human can see what happened.
 
 Each case runs under `../run-case.sh`, which feeds stdin from the script and
 enforces a wall-clock limit (300 s here) using a POSIX watchdog rather than
 `timeout(1)`, which stock macOS does not have. A case that hangs fails; it does
 not stall the build.
+
+
+## What these examples do *not* cover
+
+Established by mutation testing, not by inspection. Reversing the fixpoint
+argument list at the real binding site in `checker.ml` —
+
+```
+fixpoint_args new_nenv nparams nargs
+  ->  fixpoint_args new_nenv nparams (List.rev nargs)
+```
+
+— leaves **all five upstream examples passing**. Every parameterised fixpoint
+in them has arity 1 (`maxfix X(inLnk)`, `minfix Y(x)`), so reversing a
+one-element list is a no-op. `../cases/06_fixpoint_args.slmc` was written to
+close that hole: it uses two- and three-argument fixpoints whose verdicts are
+asymmetric under permutation, and it is currently the only case in the corpus
+that kills that mutation.
+
+The lesson generalises for the Rust port: the published examples are excellent
+at reaching *constructs* and poor at discriminating *argument order and arity*
+within them. Both kinds of case are needed.

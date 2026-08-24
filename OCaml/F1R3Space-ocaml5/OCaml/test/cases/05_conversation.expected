@@ -2,7 +2,15 @@
 *** SPATIAL LOGIC MODEL CHECKER ***
 ***        v2.01-Nov-09         ***
 
-> > > > 
+> > > > > 
+- Listing processes -
+
+defproc Client(up,here,s) = new #name0,#name1 in n!(s,#name0,#name1).new #name2 in #name1!(req,#name2,n).0;
+defproc Server(up,here) = here?(#name7,#name8,#name9).[#name7=s].(#name8?().(#name9?(#name10,#name11,x).[#name10=req].(#name11?().new #name12 in here!(x,#name12,x).0 | #name11!().0) | Server(up,here)) | #name8!().0);
+defproc Sys(up,here) = 0;
+defproc Chooser(up,here) = here?(#name42,#name43,x).{[#name42=b].(#name43?().0 | #name43!().0) + [#name42=a].(#name43?().0 | #name43!().0)};
+
+> 
 - Listing process Client -
 
 defproc cc Client(s,) = 
@@ -11,26 +19,44 @@ req!(n).
 end) 
 
 > 
-- Listing process Server -
+Processing...
 
-defproc cc Server() = 
-def s => (
-req?(x).
-x^!(x).
-end) 
-
+* Process Sys(u,h) satisfies the formula void *
 > 
-- Listing process Sys -
+Processing...
 
-defproc cc Sys() = 
-context c {
-end} 
-
+* Process Sys(u,h) satisfies the formula void *
 > 
-<<< Incorrect usage of Sys: Number of arguments and parameters differ! >>>
+Processing...
 
+* Process Server(u,h) satisfies the formula <*> (true) *
 > 
-<<< Incorrect usage of Server: Number of arguments and parameters differ! >>>
+Processing...
 
+* Process Server(u,h) satisfies the formula not (void) *
+> 
+Processing...
+
+* Process Client(s,u,h) satisfies the formula not (void) *
+> 
+Processing...
+
+* Process Client(s,u,h) satisfies the formula <!> (true) *
+> 
+Processing...
+
+* Process Chooser(u,h) satisfies the formula 1 *
+> 
+Processing...
+
+* Process Chooser(u,h) satisfies the formula not (void) *
+> 
+Processing...
+
+* Process Chooser(u,h) satisfies the formula <h?> (true) *
+> 
+Processing...
+
+* Process Chooser(u,h) does not satisfy the formula <a?> (true) *
 > 
 Exiting...

@@ -1,10 +1,33 @@
-/* Conversation Calculus fragment: context, this, up-communication, def */
+/* Conversation Calculus.
+   translate_ccast adds TWO implicit parameters, `up` and `here`, so a
+   CC-declared process is invoked with two more arguments than its CC
+   signature shows. `list procs` reveals the translated pi form.
+   A `switch` requires every branch to share both direction and parameter
+   names -- see 07_cc_switch_crash.slmc for what happens when they do not. */
+
 defproc cc Client(s) = new n . s <= (req!(n).end);
 defproc cc Server = def s => req?(x).x^!(x).end;
 defproc cc Sys = context c { end };
+defproc cc Chooser = switch { a?(x).end; b?(x).end };
+
+list procs;
 show Client;
-show Server;
-show Sys;
-check Sys |= void;
-check Server |= <*> true;
+
+/* Sys: CC arity 0 -> pi arity 2 */
+check Sys(u,h) |= void;
+check Sys(u,h) |= 0;
+
+/* Server: CC arity 0 -> pi arity 2 */
+check Server(u,h) |= <*> true;
+check Server(u,h) |= not void;
+
+/* Client: CC arity 1 -> pi arity 3 */
+check Client(s,u,h) |= not void;
+check Client(s,u,h) |= <!> true;
+
+/* external choice becomes a pi sum guarded by a label test */
+check Chooser(u,h) |= 1;
+check Chooser(u,h) |= not void;
+check Chooser(u,h) |= <h?> true;
+check Chooser(u,h) |= <a?> true;
 quit;

@@ -1,8 +1,10 @@
-; Golden-output tests. `dune test` runs them; `dune promote` accepts new output.
+; Golden-output tests. `dune test` runs them silently (dune's convention);
+; `make test` runs the same corpus through report.sh and PRINTS a summary.
+; `dune promote` accepts new output as the golden.
 ;
 ; upstream/  the five published examples from http://ctp.di.fct.unl.pt/SLMC/
 ;            verbatim, byte-for-byte as distributed. See upstream/README.md.
-; cases/     synthetic cases covering connectives the examples do not reach.
+; cases/     synthetic coverage of what the examples do not reach.
 ;
 ; Every case runs under run-case.sh, which supplies stdin and enforces a
 ; portable wall-clock limit so a hanging case fails instead of stalling.
@@ -94,3 +96,19 @@
 (rule
  (alias runtest)
  (action (diff cases/05_conversation.expected cases-05_conversation.out)))
+
+(rule
+ (with-stdout-to cases-06_fixpoint_args.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/06_fixpoint_args.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/06_fixpoint_args.expected cases-06_fixpoint_args.out)))
+
+(rule
+ (with-stdout-to cases-07_cc_switch_crash.out
+  (run sh %{dep:run-case.sh} %{exe:../src/mcmain.exe} %{dep:cases/07_cc_switch_crash.slmc} 120)))
+
+(rule
+ (alias runtest)
+ (action (diff cases/07_cc_switch_crash.expected cases-07_cc_switch_crash.out)))

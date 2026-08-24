@@ -105,8 +105,24 @@ been added verbatim: gossip, ring, phones (Milner's handover), arrow (Demmer &
 Herlihy), and choreography (Carbone/Honda/Yoshida). All 12 of their checks
 return *satisfied* on the 5.5 port and match the 4.14 oracle byte for byte.
 They reach constructs the synthetic cases never did — parameterised fixpoints,
-`hidden` nested inside `minfix`, `fresh` under a labelled modality. Total
-corpus is now **11 scripts / 24 verdicts**.
+`hidden` nested inside `minfix`, `fresh` under a labelled modality. Total corpus is now **13 scripts / 67 verdicts**, all matching the 4.14
+oracle byte for byte.
+
+Two of the synthetic cases exist because of things the corpus itself
+uncovered:
+
+- `06_fixpoint_args` -- every parameterised fixpoint in the published
+  examples has arity 1, so permuting a fixpoint's argument list is invisible
+  to them. This case uses two- and three-argument fixpoints with verdicts
+  that are asymmetric under permutation.
+- `07_cc_switch_crash` -- pins a genuine upstream defect. A Conversation
+  Calculus `switch` whose branches disagree on parameter names raises
+  `Ccastnode.Ill_formed_ast_cc`, which `mcmain.ml` does not catch (unlike
+  `Piastnode.Ill_formed_ast` and `Formastnode.Ill_formed_form`), killing the
+  REPL with a fatal exception. Confirmed identical on unmodified upstream
+  under OCaml 4.14, so it is not a porting regression. Left unfixed to keep
+  the port diff minimal; the Rust port should report an error and keep the
+  session alive instead.
 
 An upstream build on 4.14 is retained in CI precisely so this comparison stays
 runnable: when the Rust port disagrees with something, you want to know whether
