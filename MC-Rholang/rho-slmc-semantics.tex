@@ -1,0 +1,1385 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+%\usepackage{lmodern}
+\usepackage[expansion=false]{microtype}
+\usepackage[margin=1.05in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{stmaryrd}
+\usepackage{mathpartir}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+%% ---- F1R3FLY.io brand accents (rules and links only on a white surface) ----
+\definecolor{brandsky}{HTML}{3FA9F5}
+\definecolor{brandyellow}{HTML}{F3D630}
+\definecolor{rulegrey}{HTML}{444444}
+\hypersetup{colorlinks=true,linkcolor=brandsky,urlcolor=brandsky,citecolor=brandsky}
+
+%% ---- layout ----
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.75em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.75em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.7em}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.5em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancyhead[L]{\footnotesize\textsc{F1R3Space --- semantics of the rho model checker}}
+\fancyhead[R]{\footnotesize\thepage}
+
+%% ---- theorem environments ----
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{convention}[definition]{Convention}
+\newtheorem{remark}[definition]{Remark}
+\newtheorem{finding}[definition]{Finding}
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{corollary}[definition]{Corollary}
+\newtheorem{conjecture}[definition]{Conjecture}
+\theoremstyle{remark}
+\newtheorem{obligation}{Obligation}
+\newtheorem*{tbc}{Open}
+
+%% ---- open-item environment ----
+\newcounter{tbcctr}
+\newenvironment{openitem}[1]%
+  {\par\medskip\refstepcounter{tbcctr}%
+   \noindent\textbf{\textsc{tbc-\thetbcctr}~---~#1.}\ }%
+  {\par\medskip}
+
+%% ---- calculus notation ----
+%% NB: the rho calculus is never written with the Greek letter.
+\newcommand{\rhoc}{rho calculus}
+\newcommand{\zero}{\mathbf{0}}
+\newcommand{\qt}[1]{\ensuremath{@#1}}
+\newcommand{\dq}[1]{\ensuremath{{*}#1}}
+\newcommand{\pr}{\mathbin{\mid}}
+\newcommand{\FOR}{\mathsf{for}}
+\newcommand{\NEW}{\mathsf{new}}
+\newcommand{\IN}{\mathsf{in}}
+\newcommand{\lin}{\leftarrow}
+\newcommand{\per}{\Leftarrow}
+\newcommand{\scong}{\equiv}
+\renewcommand{\ncong}{\equiv_{\mathsf{N}}}
+\newcommand{\nrm}[1]{\mathcal{N}(#1)}
+\newcommand{\Nrm}{\mathcal{N}}
+\newcommand{\nms}[1]{\mathsf{n}(#1)}
+\newcommand{\qd}[1]{\mathsf{qd}(#1)}
+\newcommand{\qdn}[1]{\mathsf{qd_N}(#1)}
+\newcommand{\comps}[1]{\mathsf{comps}(#1)}
+\newcommand{\dom}{\mathcal{D}}
+\newcommand{\wit}{\mathsf{wit}}
+
+%% ---- logic notation ----
+\newcommand{\TopN}{\top_{\mathsf{N}}}
+\newcommand{\BotN}{\bot_{\mathsf{N}}}
+\newcommand{\sng}[1]{\{#1\}}
+\newcommand{\guar}[1]{\mathbin{\rhd_{#1}}}
+\newcommand{\reveal}{\mathbin{\circledR}}
+\newcommand{\revall}{\mathbin{\circledR^{*}}}
+\newcommand{\hide}{\mathsf{H}}
+\newcommand{\fresh}{\mathsf{N}}
+\newcommand{\maxfix}{\mathsf{maxfix}}
+\newcommand{\minfix}{\mathsf{minfix}}
+\newcommand{\sat}{\vDash}
+\newcommand{\satb}{\vDash_{\beta}}
+\newcommand{\iv}[2]{\langle #1, #2 \rangle}
+
+%% ---- listings ----
+\lstdefinestyle{code}{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=leftline,
+  framesep=6pt,
+  rulecolor=\color{brandsky},
+  xleftmargin=10pt,
+  breaklines=true,
+  showstringspaces=false
+}
+\lstset{style=code}
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Semantics of the rho Model Checker}\\[0.35em]
+{\large A specification for F1R3Space}\\[0.9em]
+{\color{brandsky}\rule{0.42\textwidth}{1.2pt}}\\[0.9em]
+{\normalsize F1R3FLY.io working note}\\[0.2em]
+{\footnotesize Draft 0.1 \quad\textbullet\quad \today}
+\end{center}
+
+\vspace{0.6em}
+
+\begin{abstract}
+\noindent
+This note specifies the semantics of a model checker for the \rhoc{} ---
+rholang with \texttt{new}, \texttt{@} and \texttt{*} --- against a hybrid logic
+combining the spatial--behavioural connectives of Caires' logic for the
+$\pi$-calculus with the name-sort connectives of namespace logic. It is the
+design document for F1R3Space, and it is written to a specific bar: a reader who
+has never opened the SLMC sources should be able to build a conforming checker
+from this note, the two cited papers, and nothing else.
+
+Three results shape the specification. First, name equivalence in a reflective
+calculus has a one-line definition, $x \ncong y \iff \dq{x} \scong \dq{y}$, from
+which the usual axioms follow. Second, once transition labels are typed by
+\emph{name formulae} rather than by literal names, sixteen of Caires' modality
+constructors and two of namespace logic's three reflective connectives become
+derived forms, leaving three primitive modalities and their duals. Third,
+rholang's own normal form --- as implemented in the F1R3FLY node --- is strictly
+finer than structural congruence, and the difference is exactly permutation of
+unforgeable names; this isolates the graph-isomorphism-hard residue of the
+canonicalisation problem into a single, boundable stage.
+\end{abstract}
+
+\vspace{0.4em}
+\noindent\textbf{Status.} Draft for review. Deliverable R0 of the F1R3Space
+development plan. Where the bar above is not yet met, the gap is marked as an
+open item and restated in \S\ref{sec:open}.
+
+\medskip
+\noindent\textbf{Licensing.} This note is F1R3FLY.io-original, written from
+Caires \cite{caires04}, Meredith and Radestock \cite{nslogic,rhocalc}, the
+\texttt{rhocaml} sources \cite{rhocaml}, and the F1R3FLY node
+\cite{f1r3node}. It contains no material derived from the SLMC sources, which
+are GPL-2.0 and vendored separately in the F1R3Space repository. It is intended
+to be licensed permissively, so that an implementation built from it alone
+carries no inherited obligation. Contributors to this note should not consult
+the SLMC sources while writing it.
+
+\medskip
+\noindent\textbf{Reference implementation cited.} The F1R3FLY node at commit
+\texttt{4a25cf48} (25 August 2026). Section~\ref{sec:node} depends on details of
+that tree and cites paths.
+
+\tableofcontents
+
+%% ===================================================================
+\section{Notation and conventions}
+
+\begin{convention}[Typography]
+The calculus is the \emph{\rhoc{}} --- reflective higher-order --- and is never
+written with the Greek letter. The name abbreviates \textbf{r}eflective
+\textbf{h}igher-\textbf{o}rder; dropping the periods gives the transliteration of
+the letter after $\pi$, signalling that the \rhoc{} comes after the
+$\pi$-calculus. Quotation is written \qt{P} and dereference (drop, unquote) is
+written \dq{x}; corner-quote notation is not used.
+\end{convention}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Metavariable & Ranges over \\
+\midrule
+$P, Q, R$ & processes \\
+$x, y, z$ & names, either sort \\
+$a, b, c$ & unforgeable names specifically \\
+$u, v, w$ & name \emph{variables} (binding occurrences) \\
+$\varphi, \psi$ & process formulae \\
+$\eta$ & name formulae (namespaces) \\
+$X, Y$ & propositional variables \\
+$\beta$ & resource budget (\S\ref{sec:bounded}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent
+$\scong$ is structural congruence on processes and $\ncong$ on names; $\Nrm$ is
+the canonicaliser of \S\ref{sec:canon}; $\nms{P}$ is the name universe of $P$;
+$\dom(-)$ is an instantiation domain. Substitution $P\{x/u\}$ replaces the name
+variable $u$ by the name $x$. Judgements are $P \sat \varphi$ at the process sort
+and $x \sat \eta$ at the name sort, with bounded counterparts
+$P \satb \varphi \Rightarrow \iv{m}{M}$.
+
+%% ===================================================================
+\section{Term language}
+\label{sec:terms}
+
+\subsection{Grammar}
+
+\[
+\begin{array}{r@{\;}c@{\;}l@{\qquad}l}
+P, Q &::=& \zero & \textit{null} \\
+ &\mid& P \pr Q & \textit{parallel composition} \\
+ &\mid& x!(P) & \textit{send (asynchronous)} \\
+ &\mid& \FOR(u_1 \lin x_1 \,\&\, \cdots \,\&\, u_k \lin x_k)\,P & \textit{linear receipt, } k \geq 1 \\
+ &\mid& \FOR(u_1 \per x_1 \,\&\, \cdots \,\&\, u_k \per x_k)\,P & \textit{persistent receipt, } k \geq 1 \\
+ &\mid& \dq{x} & \textit{drop} \\
+ &\mid& \NEW\ u_1, \dots, u_n\ \IN\ P & \textit{restriction, } n \geq 1 \\[0.5em]
+x, y &::=& \qt{P} & \textit{quoted process} \\
+ &\mid& a & \textit{unforgeable name} \\
+ &\mid& u & \textit{name variable} \\
+\end{array}
+\]
+
+Sends are asynchronous and carry no continuation: $x!(P)$ is a message, not a
+prefix. This follows \cite{rhocalc} and the \texttt{Lift} constructor of
+\texttt{rhocaml}.
+
+Persistence is a property of the \emph{whole receipt}, not of individual binds.
+A persistent joined receipt persists as a unit while consuming one message from
+each subject per firing. This matches the node, where \texttt{Receive.persistent}
+is a single boolean over \texttt{binds}.
+
+The \verb|&| symbol joins binds within a receipt. The \verb|;| group separator of
+rholang~1.4 is deferred; see \textsc{tbc-1}.
+
+Deliberately out of scope for version~1, each additively reintroducible:
+\texttt{match}, ground data and the built-in expression language,
+\texttt{bundle}, \texttt{contract} sugar, \texttt{select}, and the \texttt{where}
+clause itself. The \texttt{where} clause is the checker's \emph{caller}, not its
+input.
+
+\subsection{Binding, and the two kinds of name}
+
+$\NEW\ u_1,\dots,u_n\ \IN\ P$ binds $u_1..u_n$ in $P$. A receipt binds
+$u_1..u_k$ in its body and \emph{not} in any subject $x_i$. Alpha-conversion of
+bound name variables is admitted.
+
+\begin{remark}[Why \texttt{new} is primitive]
+\texttt{new} is retained even though it is derivable in the \rhoc{}. The
+justification is not convenience. A \texttt{new}-introduced name is
+\emph{unforgeable}: opaque, comparable only by identity, and not obtainable by
+construction. A quoted name \qt{P} is \emph{unguessable but constructible} ---
+anyone able to write $P$ can write \qt{P}. That difference is the entire subject
+matter of the revelation, hiding and freshness connectives of
+\S\ref{sec:satproc}; without primitive \texttt{new} those connectives have
+nothing to range over. It is also the difference that stops being cosmetic the
+moment name minting is priced.
+\end{remark}
+
+A process is \emph{closed} when it has no free name variables. The checker's
+input is always closed, and in a closed process every name is either an
+unforgeable $a$ or a quote \qt{P} for closed $P$.
+
+\begin{remark}[The \rhoc{} has no free names in the $\pi$ sense]
+\label{rem:nofreenames}
+In the $\pi$-calculus, $\mathsf{fn}(P)$ is a set of atoms and is the domain over
+which name quantification ranges. In the \rhoc{} there are no atoms.
+$\nms{P}$, defined below, is the finite computable set of names \emph{occurring}
+in $P$ --- but it is not closed under anything, and it is not the range of
+quantification, because \qt{Q} is a name for every process $Q$ whatsoever.
+
+Every place where a $\pi$ checker would quantify over
+$\mathsf{fn}(P) \cup \{\mathit{fresh}\}$ must therefore be respecified.
+\S\ref{sec:nsquant} does this with namespace-typed quantification. This is the
+largest semantic difference between the two checkers and the reason
+\S\ref{sec:bounded} exists.
+\end{remark}
+
+%% ===================================================================
+\section{Names}
+\label{sec:names}
+
+\subsection{Name equivalence, defined once}
+
+\begin{definition}[Name equivalence]
+\label{def:ncong}
+\[
+x \ncong y \quad\iff\quad \dq{x} \scong \dq{y}.
+\]
+\end{definition}
+
+That is the whole definition. Everything ordinarily stated as a separate axiom
+follows from it together with the reflection axiom $\dq{\qt{P}} \scong P$ of
+\S\ref{sec:cong}.
+
+\begin{proposition}
+\label{prop:ncong}
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em]
+\item $\qt{P} \ncong \qt{Q} \iff P \scong Q$.
+\item $\qt{(\dq{x})} \ncong x$.
+\item $a \ncong b \iff a = b$.
+\item $\qt{P} \ncong a \iff P \scong \dq{a}$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(i) $\dq{\qt{P}} \scong P$ and $\dq{\qt{Q}} \scong Q$, so
+$\dq{\qt{P}} \scong \dq{\qt{Q}} \iff P \scong Q$.
+(ii) $\dq{\qt{(\dq{x})}} \scong \dq{x}$, so
+Definition~\ref{def:ncong} gives $\qt{(\dq{x})} \ncong x$.
+(iii) $\dq{a}$ is a normal form for the rewriting system of
+\S\ref{sec:canon}~N1, and $\scong$ restricted to such terms is identity.
+(iv) Immediate.
+\end{proof}
+
+Item (iv) records the one degenerate case in which a quoted name is equivalent to
+an unforgeable one, namely $\qt{(\dq{a})}$. Stage N1 of the canonicaliser removes
+it, and on canonical forms the two kinds of name are disjoint --- which is what
+\S\ref{sec:satname} relies on.
+
+\subsection{Well-foundedness}
+
+$\scong$ and $\ncong$ are mutually recursive: $\scong$ compares subjects with
+$\ncong$, and $\ncong$ unfolds to $\scong$. The recursion is well-founded by
+induction on term size \emph{provided the reflection axiom has been discharged
+first}, which is what stage N1 does. On canonical forms the recursion is a plain
+structural one:
+\[
+\nrm{\qt{P}} \ncong \nrm{\qt{Q}} \iff \nrm{P} = \nrm{Q}, \qquad
+a \ncong b \iff a = b, \qquad
+\nrm{\qt{P}} \ncong a \iff \mathit{false}.
+\]
+
+\begin{remark}
+Implementations must canonicalise before comparing. A naive mutual recursion over
+raw terms does not terminate on all inputs.
+\end{remark}
+
+\subsection{The name universe}
+
+\begin{definition}[Name universe]
+\[
+\begin{array}{r@{\;}c@{\;}l@{\qquad\qquad}r@{\;}c@{\;}l}
+\nms{\zero} &=& \emptyset &
+\nms{\dq{x}} &=& \{x\} \\
+\nms{P \pr Q} &=& \nms{P} \cup \nms{Q} &
+\nms{x!(P)} &=& \{x\} \cup \nms{P} \\
+\multicolumn{6}{l}{\nms{\FOR(\bar u \lin \bar x)P} \;=\; \{\bar x\} \cup (\nms{P} \setminus \{\bar u\})} \\
+\multicolumn{6}{l}{\nms{\NEW\ \bar u\ \IN\ P} \;=\; \nms{P} \setminus \{\bar u\}}
+\end{array}
+\]
+\end{definition}
+
+$\nms{P}$ is finite, computable in one pass, and closed under neither \texttt{@}
+nor \texttt{*}. It is used for scope-extrusion side conditions, for freshness,
+and as the \emph{seed} --- never the whole --- of instantiation domains.
+
+%% ===================================================================
+\section{Structural congruence}
+\label{sec:cong}
+
+\begin{definition}
+$\scong$ is the least congruence on processes satisfying the following.
+\end{definition}
+
+\paragraph{Monoid laws.}
+\[
+(P \pr Q) \pr R \;\scong\; P \pr (Q \pr R)
+\qquad
+P \pr Q \;\scong\; Q \pr P
+\qquad
+P \pr \zero \;\scong\; P
+\]
+
+\paragraph{Reflection.}
+\[
+\dq{\qt{P}} \;\scong\; P
+\tag{\textsc{e-drop}}
+\]
+
+\paragraph{Restriction.}
+\[
+\begin{array}{r@{\;\scong\;}l@{\qquad}l}
+\NEW\ u\ \IN\ \zero & \zero & (\textsc{e-new-nil}) \\
+\NEW\ u\ \IN\ \NEW\ v\ \IN\ P & \NEW\ v\ \IN\ \NEW\ u\ \IN\ P & (\textsc{e-new-swap}) \\
+\NEW\ u\ \IN\ (P \pr Q) & (\NEW\ u\ \IN\ P) \pr Q \quad\text{if } u \notin \nms{Q} & (\textsc{e-extrude}) \\
+\NEW\ u\ \IN\ P & P \quad\text{if } u \notin \nms{P} & (\textsc{e-new-drop})
+\end{array}
+\]
+
+\paragraph{Alpha-conversion} of \texttt{new}-bound and receipt-bound name
+variables.
+
+\paragraph{Congruence closure}, with subject and object positions compared by
+$\ncong$:
+\[
+\inferrule{x \ncong y \\ P \scong Q}{x!(P) \scong y!(Q)}
+\qquad
+\inferrule{x_i \ncong y_i\ (\forall i) \\ P \scong Q}
+          {\FOR(\bar u \lin \bar x)P \scong \FOR(\bar u \lin \bar y)Q}
+\qquad
+\inferrule{x \ncong y}{\dq{x} \scong \dq{y}}
+\]
+
+Note what is absent. There is no replication axiom --- persistent receipts carry
+that weight --- and no reduction-derived law.
+
+\begin{remark}[Why reflection is congruence and not reduction]
+\label{rem:dropcong}
+Were \textsc{e-drop} a reduction, $\zero \pr \dq{\qt{\zero}}$ would fail to
+satisfy the formula $\zero$, its component count would be $2$ rather than $1$,
+and every spatial connective would carry a normalisation obligation discharged
+separately in each case of the checker. Taking it as congruence puts the
+obligation in exactly one place, $\Nrm$, where it can be tested once. This
+follows \cite{rhocalc} and \texttt{rhocaml}'s \texttt{nameEquivalent}, and agrees
+with the node, which collapses $\dq{\qt{P}}$ at normalisation time.
+
+A consequence: $\dq{x}$ is a normal form exactly when $x$ is unforgeable. A
+dropped unforgeable name is stuck and stays stuck, since nothing can ever
+substitute a quote for it.
+\end{remark}
+
+\begin{convention}[Scope direction]
+\textsc{e-extrude} is stated left to right above, but \S\ref{sec:canon} applies
+it \emph{right to left}: restrictions are pushed inward, minimising scope.
+\S\ref{sec:scopedir} argues for that direction.
+\end{convention}
+%% ===================================================================
+\section{What the node already provides}
+\label{sec:node}
+
+This section records findings from the F1R3FLY node at \texttt{4a25cf48}. They
+matter because F1R3Space should reuse this machinery rather than reimplement it,
+and because one of them is a discrepancy the checker must not inherit.
+
+\begin{finding}[\texttt{Par} is already a sorted multiset record]
+\texttt{RhoTypes.proto} defines \texttt{Par} as a record of repeated fields ---
+\texttt{sends}, \texttt{receives}, \texttt{news}, \texttt{exprs},
+\texttt{matches}, \texttt{bundles}, \texttt{connectives}, \texttt{unforgeables},
+\texttt{conditionals}. Parallel composition is therefore \emph{structural}:
+associativity, commutativity and the $\zero$-unit hold by construction, not by an
+axiom that must be searched over. Stage N2 of \S\ref{sec:canon} is already done.
+\end{finding}
+
+\begin{finding}[Bound variables are de Bruijn levels]
+\texttt{normalize\_name} emits \texttt{BoundVar(level)}. Alpha-conversion is
+likewise structural.
+\end{finding}
+
+\begin{finding}[A total order on terms exists and is tested]
+\texttt{models/src/rust/rholang/sorter/} implements a score-tree order:
+\texttt{score\_tree.rs} defines \texttt{Score} (a constant per term kind ---
+\texttt{SEND}~$=300$, \texttt{RECEIVE}~$=301$, \texttt{NEW}~$=303$,
+\texttt{QUOTE}~$=203$, \texttt{PRIVATE}~$=5$, \texttt{PAR}~$=999$),
+\texttt{Tree<ScoreAtom>} with lexicographic node comparison, and
+\texttt{ScoredTerm::sort\_vec}; \texttt{par\_sort\_matcher.rs} sorts each field
+of a \texttt{Par} and concatenates the field scores.
+
+F1R3Space should reuse \texttt{Score} and \texttt{ScoredTerm} verbatim rather
+than invent an order. The order is consensus-critical in the node, so it is well
+tested, and sharing it yields a canonical form on which node and checker agree.
+\end{finding}
+
+\begin{finding}[The node's normal form is strictly finer than $\scong$]
+\label{find:discrepancy}
+\texttt{RhoTypes.proto}'s comment on \texttt{New} states that in normal form
+``the first use should be level+0, next use level+1 up to level+count for the
+last used variable'' --- a first-use renumbering that would canonicalise binder
+order. \texttt{normalize\_p\_new} does not implement it: it sorts declarations by
+URI (\texttt{None} first, then URIs lexicographically) and assigns levels in
+\emph{declaration order}.
+
+Consequently the two alpha-equivalent terms
+\[
+\begin{array}{l@{\quad\mapsto\quad}l}
+\NEW\ a, b\ \IN\ (a!(\zero) \pr b!(1)) & \texttt{BoundVar(0)!(0)} \pr \texttt{BoundVar(1)!(1)} \\
+\NEW\ b, a\ \IN\ (b!(1) \pr a!(\zero)) & \texttt{BoundVar(0)!(1)} \pr \texttt{BoundVar(1)!(0)}
+\end{array}
+\]
+normalise to different \texttt{Par}s. Nested \texttt{new}s separated by a
+$\pr$ are likewise neither merged nor reordered.
+\end{finding}
+
+Finding~\ref{find:discrepancy} is \emph{correct for the node} --- consensus needs
+a deterministic canonical serialisation, not a quotient by $\scong$ --- and
+\emph{wrong for the checker}, which needs the quotient. Precisely:
+
+\begin{proposition}[The gap]
+\label{prop:gap}
+The node's normal form is strictly finer than structural congruence, and the
+difference is exactly permutation of \texttt{new}-bound --- equivalently, at
+runtime, of unforgeable --- names.
+\end{proposition}
+
+That difference is the residue stage N6 must handle, and it is not incidental: it
+is the graph-isomorphism-hard core of the problem, isolated into one stage. The
+same gap reappears one level down at runtime, where \texttt{new} is eliminated by
+substituting \texttt{GPrivate} unforgeable names sorted by their id bytes, so two
+runtime terms differing by a permutation of \texttt{GPrivate}s are congruent but
+not equal.
+
+%% ===================================================================
+\section{Canonicalisation}
+\label{sec:canon}
+
+$\Nrm$ maps a closed process to a canonical form. The stages are applied in
+order, each to a fixed point.
+
+\subsection*{N1 --- Reflection}
+\[
+\dq{\qt{P}} \;\longrightarrow\; P
+\qquad\qquad
+\qt{(\dq{x})} \;\longrightarrow\; x
+\]
+
+\begin{lemma}
+N1 is terminating and confluent, hence has unique normal forms.
+\end{lemma}
+\begin{proof}
+Each rewrite strictly decreases term size, so the system terminates. Local
+confluence holds by inspection of the two critical pairs:
+$\dq{\qt{(\dq{x})}}$ reduces to $\dq{x}$ by either rule, and
+$\qt{(\dq{\qt{P}})}$ reduces to \qt{P} by either rule. Terminating and locally
+confluent gives confluent by Newman's lemma.
+\end{proof}
+
+\emph{Post-condition:} no subterm of the form $\dq{\qt{P}}$ or $\qt{(\dq{x})}$.
+Hence every name is either unforgeable or \qt{P} with $P$ not of the form
+$\dq{x}$, and the disjointness used in \S\ref{sec:names} holds.
+
+\subsection*{N2 --- Parallel multiset}
+Flatten nested $\pr$, delete $\zero$ components, and represent the result as a
+multiset of components. Free if the node's \texttt{Par} representation is reused.
+
+\subsection*{N3 --- Restriction normalisation}
+Applied to fixed point:
+\[
+\begin{array}{r@{\;\longrightarrow\;}l@{\qquad}l}
+\NEW\ \bar u\ \IN\ \zero & \zero & \\
+\NEW\ \bar u\ \IN\ (\NEW\ \bar v\ \IN\ P) & \NEW\ \bar u, \bar v\ \IN\ P & \textit{merge} \\
+\NEW\ u, \bar u\ \IN\ P & \NEW\ \bar u\ \IN\ P & \text{if } u \notin \nms{P} \\
+\NEW\ u, \bar u\ \IN\ (P \pr Q) & (\NEW\ u, \bar u\ \IN\ P) \pr Q
+  & \text{if } (\{u\} \cup \bar u) \cap \nms{Q} = \emptyset
+\end{array}
+\]
+
+The last rule is \textsc{e-extrude} applied right to left, splitting a
+restriction across a parallel composition whenever the restricted names do not
+occur on both sides. Iterating drives each restriction down to the smallest
+component set that mentions it.
+
+\emph{Post-condition:} for every $\NEW\ \bar u\ \IN\ P$ in the result, every
+$u \in \bar u$ occurs in at least two components of $P$, or $P$ is a single
+component.
+
+\subsection*{N4 --- Recursion}
+Canonicalise every proper subterm --- send payloads, receipt subjects and bodies,
+and quoted processes inside names --- by the same procedure.
+
+\subsection*{N5 --- Sorting}
+Sort each multiset by the score order of \S\ref{sec:node}, reusing
+\texttt{ScoredTerm::sort\_vec}.
+
+\subsection*{N6 --- Binder canonicalisation}
+\label{sec:n6}
+This is the stage Proposition~\ref{prop:gap} identifies as missing from the node,
+and the only stage that is not cheap.
+
+For each maximal $\NEW\ \bar u\ \IN\ P$ with $|\bar u| = k$, choose the
+permutation of $\bar u$ whose resulting sorted body is least in the score order.
+Concretely:
+
+\begin{enumerate}[label=\arabic*.,leftmargin=2em]
+\item \textbf{Refine.} Compute a per-binder invariant: for each $u \in \bar u$,
+the multiset of triples (component index after N5, occurrence path, occurrence
+kind $\in \{\textit{subject}, \textit{object}, \textit{dropped}\}$). Partition
+$\bar u$ into classes by equal invariant, then iterate, recomputing each binder's
+invariant using the current partition as the label, until stable. This is
+1-dimensional Weisfeiler--Leman colour refinement, and it is exact as a
+\emph{pruning} step: binders in different classes can never be exchanged by an
+automorphism.
+
+\item \textbf{Search.} Enumerate permutations \emph{within} classes only,
+re-running N5 for each, and keep the least. Cost $\prod_i |\mathit{class}_i|!$
+rather than $k!$.
+
+\item \textbf{Bound.} If $\prod_i |\mathit{class}_i|!$ exceeds a configured limit
+$K$ (suggested default $5040$), stop and emit the first-use-in-sorted-order
+numbering instead, marking the result \emph{pseudo-canonical}.
+\end{enumerate}
+
+\emph{Post-condition:} the result is exactly canonical unless some restriction
+was marked pseudo-canonical.
+
+\subsection{The canonicity theorem}
+
+\begin{theorem}[Canonicity]
+\label{thm:canon}
+For closed $P, Q$ whose canonical forms are both exactly canonical,
+\[
+P \scong Q \quad\iff\quad \nrm{P} = \nrm{Q} \text{ syntactically.}
+\]
+\end{theorem}
+
+\begin{proof}[Proof obligation]
+Two parts. \emph{Soundness:} each rewrite applied by N1--N6 is an instance of an
+axiom of \S\ref{sec:cong}, so $\nrm{P} \scong P$ by induction on the rewrite
+sequence. \emph{Completeness:} stages N1--N5 are confluent terminating rewrite
+systems for the axiom sets they address (reflection; the $\pr$ monoid;
+\textsc{e-new-nil}, \textsc{e-new-drop} and \textsc{e-extrude}; and the total
+order), so each is complete for its fragment. The only axioms not so discharged
+are \textsc{e-new-swap} together with alpha, and N6's least-permutation choice is
+by construction a section of the quotient by exactly those. A full proof is
+deferred to the companion proof appendix.
+\end{proof}
+
+\subsection{Congruence when canonicity fails}
+
+For pseudo-canonical terms, $P \scong Q$ is decided by backtracking search over
+binder correspondences, with the N6 refinement used to bucket candidates first.
+Bucket by an invariant hash --- component count, sorted subject-name multiset,
+binder count, quote-depth profile --- before searching.
+
+An implementation must expose which path was taken. The two have very different
+cost, and a silent fallback is how a checker becomes mysteriously slow.
+
+\subsection{Why scope is minimised rather than maximised}
+\label{sec:scopedir}
+
+The opposite convention --- pulling all restrictions to the top --- is also a
+normal form and is more common in the literature. Minimising is chosen for three
+reasons, all about the checker rather than about elegance.
+
+\begin{enumerate}[label=(\arabic*),leftmargin=2.4em]
+\item \textbf{Composition enumerates over the top-level multiset.} Maximising
+scope collapses the multiset to a single restriction-headed component, so the
+split enumerator must descend through the restriction on every call. Minimising
+exposes the splits directly.
+\item \textbf{The extrusion search disappears.} With scope maximised, deciding
+$P \scong P_1 \pr P_2$ requires searching over which restrictions to push where.
+Minimised forms have already made that choice.
+\item \textbf{N6 becomes local.} With scope maximised, one restriction binds
+names spread across the whole term and the permutation search is global.
+Minimised, each restriction binds names confined to its own component group, so
+the searches are independent and small --- and N6's bound is over a much smaller
+$k$.
+\end{enumerate}
+
+\subsection{Quote depth}
+\texttt{rhocaml}'s \texttt{processQuoteDepth} is retained as a cheap invariant:
+$\qd{\zero} = 0$, $\qd{\dq{x}} = \qdn{x}$,
+$\qd{x!(P)} = \max(\qdn{x}, \qd{P})$,
+$\qd{\FOR(\bar u \lin \bar x)P} = \max(\max_i \qdn{x_i}, \qd{P})$,
+$\qd{P \pr Q} = \max(\qd{P}, \qd{Q})$,
+$\qd{\NEW\ \bar u\ \IN\ P} = \qd{P}$, with
+$\qdn{\qt{P}} = 1 + \qd{P}$ and $\qdn{a} = 0$. It is one component of the
+invariant hash and one dimension of the budget.
+
+%% ===================================================================
+\section{The labelled transition system}
+\label{sec:lts}
+
+\subsection{Labels}
+\[
+\alpha \;::=\; \tau
+\;\mid\; x!(\qt{P})
+\;\mid\; (\bar b)\,x!(\qt{P})
+\;\mid\; x?(z)
+\]
+free output, bound output with $\bar b \subseteq \nms{P}$ restricted and
+$\bar b \neq \emptyset$, and input of the name $z$ on subject $x$. Write
+$\nms{\alpha}$ for the names occurring in $\alpha$ and $\mathsf{bn}(\alpha)$ for
+$\bar b$ in the bound-output case, $\emptyset$ otherwise.
+
+\subsection{Rules}
+
+\begin{mathpar}
+\inferrule*[right=\textsc{out}]{\ }{x!(P) \xrightarrow{\;x!(\qt{P})\;} \zero}
+\and
+\inferrule*[right=\textsc{in}]{\ }
+  {\FOR(u \lin x)P \xrightarrow{\;x?(z)\;} P\{z/u\}}
+\end{mathpar}
+
+\begin{mathpar}
+\inferrule*[right=\textsc{comm}]
+  {x_1 \ncong y_1 \\ \cdots \\ x_k \ncong y_k}
+  {\big(\textstyle\prod_i y_i!(Q_i)\big) \pr \FOR(u_1 \lin x_1 \,\&\, \cdots \,\&\, u_k \lin x_k)P
+   \xrightarrow{\;\tau\;} P\{\qt{Q_1}/u_1\}\cdots\{\qt{Q_k}/u_k\}}
+\end{mathpar}
+
+\begin{mathpar}
+\inferrule*[right=\textsc{comm-p}]
+  {x_1 \ncong y_1 \\ \cdots \\ x_k \ncong y_k \\\\ R = \FOR(u_1 \per x_1 \,\&\, \cdots \,\&\, u_k \per x_k)P}
+  {\big(\textstyle\prod_i y_i!(Q_i)\big) \pr R
+   \xrightarrow{\;\tau\;} P\{\qt{Q_1}/u_1\}\cdots\{\qt{Q_k}/u_k\} \pr R}
+\end{mathpar}
+
+\begin{mathpar}
+\inferrule*[right=\textsc{par}]
+  {P \xrightarrow{\alpha} P' \\ \mathsf{bn}(\alpha) \cap \nms{Q} = \emptyset}
+  {P \pr Q \xrightarrow{\alpha} P' \pr Q}
+\and
+\inferrule*[right=\textsc{res}]
+  {P \xrightarrow{\alpha} P' \\ a \notin \nms{\alpha}}
+  {\NEW\ a\ \IN\ P \xrightarrow{\alpha} \NEW\ a\ \IN\ P'}
+\end{mathpar}
+
+\begin{mathpar}
+\inferrule*[right=\textsc{open}]
+  {P \xrightarrow{(\bar b)\,x!(\qt{Q})} P' \\ a \in \nms{Q} \setminus \bar b \\ a \not\ncong x}
+  {\NEW\ a\ \IN\ P \xrightarrow{(\bar b, a)\,x!(\qt{Q})} P'}
+\and
+\inferrule*[right=\textsc{struct}]
+  {P \scong P_1 \\ P_1 \xrightarrow{\alpha} P_1' \\ P_1' \scong P'}
+  {P \xrightarrow{\alpha} P'}
+\end{mathpar}
+
+Three points deserve comment.
+
+\begin{remark}[Only single-bind receipts have input transitions]
+A joined receipt commits atomically or not at all, and there is no meaningful
+intermediate state to label. \textsc{comm} and \textsc{comm-p} therefore handle
+joins directly. The consequence for the logic is that the input modality observes
+only single-bind receipts; see \textsc{tbc-5}.
+\end{remark}
+
+\begin{remark}[Substitution does not discharge drops]
+$P\{\qt{Q}/u\}$ is defined purely syntactically; the resulting
+$\dq{\qt{Q}}$ subterms are removed by N1. \texttt{rhocaml}'s
+\texttt{semanticSubstitution} fuses the two. Separating them is cleaner and makes
+the substitution lemma trivial.
+\end{remark}
+
+\begin{remark}[Conservativity]
+Reduction is $\xrightarrow{\tau}$ closed under $\scong$, so this system is
+conservative over \texttt{rhocaml}'s \texttt{reduce}. That is a conformance
+obligation.
+\end{remark}
+
+\subsection{The problem with \textsc{in}}
+
+\textsc{in} quantifies over \emph{every} name $z$. In the $\pi$-calculus this is
+finite after the standard restriction to $\mathsf{fn}(P) \cup \{\mathit{fresh}\}$.
+In the \rhoc{} it is not finite and there is no corresponding restriction,
+because \qt{Q} is a name for every process $Q$
+(Remark~\ref{rem:nofreenames}). An implementation must never enumerate
+\textsc{in} directly.
+
+\subsection{Symbolic input and instantiation domains}
+\label{sec:instdom}
+
+\paragraph{Symbolic form.} \textsc{in} is implemented as a single transition to
+an abstraction $\langle u \rangle P$, with instantiation deferred:
+$\FOR(u \lin x)P \xrightarrow{x?(\bullet)} \langle u \rangle P$. The abstraction
+is instantiated only when a consumer demands it.
+
+\paragraph{Instantiation domain.} When a consumer does demand it, the domain is
+computed from the demand rather than fixed in advance. Write
+$\dom(P, \eta, \beta)$ for the candidate set, given the process $P$, the name
+formula $\eta$ from the modality driving the instantiation, and the budget
+$\beta$:
+\[
+\dom(P, \eta, \beta) \;=\;
+\underbrace{\{x \in \nms{P} : x \satb \eta\}}_{\text{(a) present}}
+\;\cup\;
+\underbrace{\{x \in \mathsf{subj}(\mathsf{outputs}(P)) : x \satb \eta\}}_{\text{(b) comm-reachable}}
+\;\cup\;
+\underbrace{\wit(\eta, \beta)}_{\text{(c) formula-supplied}}
+\;\cup\;
+\underbrace{\{\mathit{fresh}_\beta\}}_{\text{(d)}}
+\]
+
+Part (b) is a subset of (a) but is listed separately because it is the only part
+that matters for $\langle \tau \rangle$: a received name can participate in a
+communication only if some output already names it. Part (c) extracts
+constructive witnesses from $\eta$ itself --- $\sng{x}$ supplies $\{x\}$;
+$\qt{\varphi}$ supplies canonical representatives of the processes satisfying
+$\varphi$ when $\varphi$ is finitely satisfiable (\S\ref{sec:finsat});
+$\eta_1 \wedge \eta_2$ the intersection, $\eta_1 \vee \eta_2$ the union, and
+$\neg \eta$ nothing. Part (d) is one fresh unforgeable name, the standard device
+for detecting behaviour uniform in the received name.
+
+\begin{remark}[The principal algorithmic difference]
+In the $\pi$-calculus the instantiation domain is a property of the process. In
+the \rhoc{} it is a property of the \emph{formula being checked against the
+process}. \S\ref{sec:nsquant} restates this as a design claim rather than an
+implementation trick.
+\end{remark}
+%% ===================================================================
+\section{The hybrid logic}
+\label{sec:logic}
+
+\subsection{Grammar}
+
+Two sorts, mutually recursive.
+
+\paragraph{Process formulae.}
+\[
+\begin{array}{r@{\;}c@{\;}l@{\qquad}l}
+\varphi, \psi &::=& \top \mid \bot \mid \neg \varphi \mid \varphi \wedge \psi
+   \mid \varphi \vee \psi \mid \varphi \Rightarrow \psi \mid \varphi \Leftrightarrow \psi & \\[0.25em]
+&\mid& \zero & \textit{null} \\
+&\mid& \varphi \pr \psi & \textit{composition} \\
+&\mid& \varphi \guar{\eta} \psi & \textit{guarantee, relative to } \eta \\
+&\mid& \#\bowtie k,\ \bowtie\, \in \{=,<,>\} & \textit{component count} \\[0.25em]
+&\mid& x : \eta & \textit{name satisfaction} \\
+&\mid& \dq{\eta} & \textit{descent} \\[0.25em]
+&\mid& a \reveal \varphi & \textit{revelation} \\
+&\mid& a \revall \varphi & \textit{revelation of all} \\
+&\mid& \hide\,a.\,\varphi & \textit{hiding} \\
+&\mid& \fresh\,u \notin \eta.\,\varphi & \textit{freshness relative to } \eta \\
+&\mid& \mathsf{free}(a) & \textit{free unforgeable name} \\[0.25em]
+&\mid& \langle \eta ! \eta' \rangle \varphi \mid [\eta ! \eta'] \varphi & \textit{output modality} \\
+&\mid& \langle \eta ? u \rangle \varphi \mid [\eta ? u] \varphi & \textit{input modality} \\
+&\mid& \langle \tau \rangle \varphi \mid [\tau] \varphi & \textit{internal modality} \\[0.25em]
+&\mid& \exists u{:}\eta.\,\varphi \mid \forall u{:}\eta.\,\varphi & \textit{namespace-typed quantification} \\
+&\mid& \Diamond \varphi \mid \Box \varphi & \textit{eventually / always} \\[0.25em]
+&\mid& \maxfix\,X(\bar u).\varphi \mid \minfix\,X(\bar u).\varphi \mid X(\bar x) &
+\end{array}
+\]
+
+\paragraph{Name formulae (namespaces).}
+\[
+\eta \;::=\; \TopN \mid \BotN \mid \neg \eta \mid \eta \wedge \eta'
+   \mid \eta \vee \eta' \mid \qt{\varphi} \mid \sng{x}
+\]
+
+\noindent
+Abbreviations:
+$\exists u.\,\varphi \equiv \exists u{:}\TopN.\,\varphi$;
+$\fresh u.\,\varphi \equiv \fresh u \notin \BotN.\,\varphi$;
+$x = y \equiv x : \sng{y}$;
+$x \neq y \equiv \neg(x : \sng{y})$;
+$\varphi \rhd \psi \equiv \varphi \guar{\TopN} \psi$.
+
+\begin{remark}
+Boolean closure at the name sort is an addition to \texttt{rhocaml}'s
+\texttt{logic.ml}, which has only \texttt{Quotation} and \texttt{Naming}. The
+applications of \cite{nslogic} require it: a port-range firewall constraint is an
+intersection of namespaces, and the XML Schema fragment needs complement for
+negative content models.
+\end{remark}
+
+\subsection{Satisfaction at the name sort}
+\label{sec:satname}
+
+\[
+\begin{array}{r@{\quad}c@{\quad}l}
+x \sat \TopN & & \text{always} \\
+x \sat \BotN & & \text{never} \\
+x \sat \neg \eta & \text{iff} & \text{not } x \sat \eta \\
+x \sat \eta \wedge \eta' & \text{iff} & x \sat \eta \text{ and } x \sat \eta' \\
+x \sat \eta \vee \eta' & \text{iff} & x \sat \eta \text{ or } x \sat \eta' \\
+x \sat \sng{y} & \text{iff} & x \ncong y \\
+x \sat \qt{\varphi} & \text{iff} & \nrm{x} = \qt{P} \text{ for some } P, \text{ and } P \sat \varphi
+\end{array}
+\]
+
+The last clause is well defined precisely because of N1's post-condition: after
+canonicalisation every name is unambiguously either \qt{P} or unforgeable.
+
+\begin{convention}[Unforgeable names satisfy no quotation]
+\label{conv:topn}
+$a \sat \qt{\varphi}$ is false for every unforgeable $a$ and every $\varphi$,
+including $\top$. This is a decision, not an oversight: an unforgeable name is
+opaque and no process-level property can be asserted of it.
+
+The decision forces $\TopN$ to be \emph{primitive} rather than an abbreviation
+for $\qt{\top}$. Otherwise $\langle \TopN ! \TopN \rangle$ would fail to mean
+``any output'', which is what \S\ref{sec:derived} needs.
+\end{convention}
+
+The payoff is two definable namespaces neither source logic could write:
+\[
+\textit{quoted names} \;\equiv\; \qt{\top}
+\qquad\qquad
+\textit{unforgeable names} \;\equiv\; \TopN \wedge \neg \qt{\top}
+\]
+The second is the namespace of capabilities that cannot be manufactured, and it
+is the formula a security property will most often want.
+
+\subsection{Satisfaction at the process sort}
+\label{sec:satproc}
+
+Throughout, $P$ is closed and $\nrm{P}$ is its canonical form. The propositional
+cases are standard and omitted.
+
+\paragraph{Spatial.}
+\[
+\begin{array}{r@{\quad}c@{\quad}l}
+P \sat \zero & \text{iff} & \nrm{P} = \zero \\
+P \sat \varphi \pr \psi & \text{iff} & \exists P_1, P_2.\ P \scong P_1 \pr P_2,\ P_1 \sat \varphi,\ P_2 \sat \psi \\
+P \sat \varphi \guar{\eta} \psi & \text{iff} & \forall R \text{ closed with } \nms{R} \subseteq \llbracket \eta \rrbracket.\ R \sat \varphi \implies P \pr R \sat \psi \\
+P \sat \#\bowtie k & \text{iff} & |\comps{\nrm{P}}| \bowtie k
+\end{array}
+\]
+$\comps{-}$ is the top-level multiset of N2, after N3 has minimised scope.
+
+\paragraph{Reflective.}
+\[
+\begin{array}{r@{\quad}c@{\quad}l}
+P \sat x : \eta & \text{iff} & x \sat \eta \qquad (x \text{ a closed name term in } \varphi) \\
+P \sat \dq{\eta} & \text{iff} & \exists x.\ P \scong \dq{x} \text{ and } x \sat \eta
+\end{array}
+\]
+$\dq{\eta}$ generalises \texttt{rhocaml}'s \texttt{Descent of name} from a
+literal name to a namespace, which costs nothing and is the obvious closure. It
+remains primitive because $\dq{x}$ has no transitions, so no modality reaches it.
+
+\paragraph{Restriction.}
+\[
+\begin{array}{r@{\quad}c@{\quad}l}
+P \sat a \reveal \varphi & \text{iff} & \exists b, P'.\ P \scong \NEW\ b\ \IN\ P' \text{ and } P'\{a/b\} \sat \varphi \\
+P \sat \hide\,a.\,\varphi & \text{iff} & (\NEW\ a\ \IN\ P) \sat \varphi \\
+P \sat \mathsf{free}(a) & \text{iff} & a \in \nms{\nrm{P}} \text{ and } a \text{ is unforgeable} \\
+P \sat \fresh\,u \notin \eta.\,\varphi & \text{iff} & P \sat \varphi\{x/u\} \text{ for some --- equivalently every ---} \\
+ & & \text{name } x \text{ with } x \notin \nms{\nrm{P}} \text{ and } x \nvDash \eta
+\end{array}
+\]
+
+Revelation and hiding are adjoint in the usual way.
+
+\begin{remark}[Freshness fractures]
+The plain Gabbay--Pitts quantifier is the case $\eta = \BotN$. The
+generalisation exists because freshness splits in a reflective calculus: an
+unforgeable name is fresh because it cannot be forged, whereas a quoted name is
+fresh only in the weaker sense that nobody has yet constructed it.
+$\fresh u \notin \qt{\top}.\,\varphi$ is the strong, unforgeable reading;
+$\fresh u \notin \BotN.\,\varphi$ is the weak one. Version~1 implements only the
+strong reading; see \textsc{tbc-4}.
+\end{remark}
+
+The ``some iff every'' clause is the standard freshness property and is a proof
+obligation. It requires $\varphi$ to be equivariant in the fresh name, which the
+grammar guarantees: no connective can inspect a name except through $\eta$, and
+$x \nvDash \eta$ is assumed.
+
+\paragraph{Modalities.}
+\[
+\begin{array}{r@{\quad}c@{\quad}l}
+P \sat \langle \eta ! \eta' \rangle \varphi & \text{iff} &
+  \exists x, Q, P'.\ x \sat \eta,\ \qt{Q} \sat \eta',\
+  P \xrightarrow{x!(\qt{Q})} P',\ P' \sat \varphi \\
+P \sat \langle \eta ? u \rangle \varphi & \text{iff} &
+  \exists x, z, P'.\ x \sat \eta,\
+  P \xrightarrow{x?(z)} P',\ P' \sat \varphi\{z/u\} \\
+P \sat \langle \tau \rangle \varphi & \text{iff} &
+  \exists P'.\ P \xrightarrow{\tau} P' \text{ and } P' \sat \varphi \\
+P \sat [\alpha] \varphi & \text{iff} &
+  \text{for all corresponding transitions, } P' \sat \varphi
+\end{array}
+\]
+
+The output modality ranges over \emph{free} outputs only. Bound output is
+observed by composing with revelation:
+$a \reveal \langle \eta ! \eta' \rangle \varphi$ is the bound-output observation.
+This follows Caires' design and keeps \textsc{open} out of the modality's case
+analysis. The $z$ in the input clause is drawn from
+$\dom(P, \eta, \beta)$.
+
+\paragraph{Quantifiers and temporal operators.}
+\[
+\begin{array}{r@{\quad}c@{\quad}l@{\qquad\qquad}r@{\quad}c@{\quad}l}
+P \sat \exists u{:}\eta.\,\varphi & \text{iff} & \exists x.\ x \sat \eta \text{ and } P \sat \varphi\{x/u\} &
+P \sat \Diamond \varphi & \text{iff} & \exists P'.\ P \xrightarrow{\tau}^{*} P',\ P' \sat \varphi \\
+P \sat \forall u{:}\eta.\,\varphi & \text{iff} & \forall x.\ x \sat \eta \implies P \sat \varphi\{x/u\} &
+P \sat \Box \varphi & \text{iff} & \forall P'.\ P \xrightarrow{\tau}^{*} P' \implies P' \sat \varphi
+\end{array}
+\]
+
+\subsection{Derived forms: namespace-typed labels collapse the modality set}
+\label{sec:derived}
+
+Caires' logic carries sixteen modality constructors; namespace logic carries
+\texttt{Elevation} and \texttt{Activity}. All eighteen are definable from the
+three primitives above once labels are typed by namespaces rather than by literal
+names.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Source connective & Definition & \\
+\midrule
+$\mathsf{MayOutN}(a, \varphi)$ & $\langle \sng{a} ! \TopN \rangle \varphi$ & (D1) \\
+$\mathsf{MayInpN}(a, \varphi)$ & $\langle \sng{a} ? u \rangle \varphi$, $u \notin \mathsf{fv}(\varphi)$ & (D2) \\
+$\mathsf{MayOut}(\varphi)$ & $\langle \TopN ! \TopN \rangle \varphi$ & (D3) \\
+$\mathsf{MayInp}(\varphi)$ & $\langle \TopN ? u \rangle \varphi$, $u \notin \mathsf{fv}(\varphi)$ & (D3$'$) \\
+$\mathsf{MayLab}(a!\langle b\rangle, \varphi)$ & $\langle \sng{a} ! \sng{b} \rangle \varphi$ & (D4) \\
+$\mathsf{MayLab}(a?\langle b\rangle, \varphi)$ & $\langle \sng{a} ? u \rangle (u : \sng{b} \wedge \varphi)$ & (D5) \\
+$\mathsf{MayN}(a, \varphi)$ & $\langle \sng{a} ! \TopN \rangle \varphi \vee \langle \sng{a} ? u \rangle \varphi$ & (D6) \\
+$\mathsf{May}(\varphi)$ & $\langle \TopN ! \TopN \rangle \varphi \vee \langle \TopN ? u \rangle \varphi \vee \langle \tau \rangle \varphi$ & (D7) \\
+$\mathsf{Elevation}(\eta, \varphi)$ & $\langle \eta ! \qt{\varphi} \rangle\, \zero$ & (D8) \\
+$\mathsf{Activity}(\eta ? a, \varphi)$ & $\langle \eta ? u \rangle (u : \sng{a} \wedge \varphi)$ & (D9) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+and the $\mathsf{All}$-duals by replacing $\langle - \rangle$ with $[-]$ and
+$\vee$ with $\wedge$ throughout.
+
+\begin{proposition}[Derived forms]
+\label{prop:derived}
+Each equality D1--D9 holds under the satisfaction relation of
+\S\ref{sec:satproc}.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+\emph{D1--D4, D6, D7.} Each unfolds both sides against \S\ref{sec:satproc} and
+observes that the side conditions coincide. For D3, $x \sat \TopN$ holds for
+every name by \S\ref{sec:satname}, so the existential over $x$ is unrestricted,
+which is exactly what $\mathsf{MayOut}$ asks. This step is where
+Convention~\ref{conv:topn} is load-bearing: were $\TopN$ an abbreviation for
+$\qt{\top}$, D3 would silently exclude outputs on unforgeable subjects.
+
+\emph{D5, D9.} The input modality binds the received name as $u$; asserting
+$u : \sng{b}$ in the continuation pins it to $b$. The connective $x : \eta$ is
+introduced precisely so that these two derivations exist; without it, literal
+input labels would require a fourth primitive modality.
+
+\emph{D8.} $\mathsf{Elevation}(\eta, \varphi)$ means ``$P$ is a single message on
+a subject in $\eta$ carrying a process satisfying $\varphi$''. Right to left:
+suppose $P \sat \langle \eta ! \qt{\varphi} \rangle \zero$. Then
+$P \xrightarrow{x!(\qt{Q})} P'$ with $x \sat \eta$ and
+$\qt{Q} \sat \qt{\varphi}$, so $Q \sat \varphi$ by \S\ref{sec:satname}, and
+$P' \sat \zero$, so $\nrm{P'} = \zero$. Inspecting \S\ref{sec:lts}, the only
+rules producing a free output label are \textsc{out}, \textsc{par} and
+\textsc{struct}. \textsc{out} alone gives $P \scong x!(Q)$ directly. \textsc{par}
+gives $P \scong x!(Q) \pr R$ with residual $\zero \pr R$, and
+$\nrm{\zero \pr R} = \zero$ forces $R \scong \zero$, hence $P \scong x!(Q)$
+again. \textsc{struct} is absorbed. Left to right is immediate from \textsc{out}.
+\end{proof}
+
+\begin{corollary}[Implementation]
+The checker has three modality cases plus their duals, not sixteen. Every derived
+form is desugared before the checker sees it, and the instantiation strategy of
+\S\ref{sec:instdom} has exactly one place to live, in the
+$\langle \eta ? u \rangle$ case.
+\end{corollary}
+
+\begin{obligation}[Highest-information test]
+Each of D1--D9 becomes a property test: implement the primitive directly,
+implement the derived form, and assert agreement on random processes. Run these
+during bring-up, then delete the direct implementations. If any equality fails,
+the collapse does not hold and \S\ref{sec:derived} must be revised \emph{before}
+the checker is written. This is the highest-information test in the suite and
+should be written first.
+\end{obligation}
+
+\subsection{Namespaces as quantifier domains}
+\label{sec:nsquant}
+
+\begin{quote}
+Quantification over names is decidable in the $\pi$-calculus because
+$\mathsf{fn}(P) \cup \{\mathit{fresh}\}$ is finite. It is not finite in the
+\rhoc{}. The replacement is not a numeric bound but a \emph{type}: the namespace.
+Where $\pi$ bounds the domain by what the \emph{process} contains, the \rhoc{}
+bounds it by what the \emph{formula} asks for.
+\end{quote}
+
+This is the same relativisation-to-a-context-class that arises in the analysis of
+namespace-management pragmatics, here discharged as a decision procedure rather
+than as a framing. Untyped $\exists u.\,\varphi$ remains available as
+$\exists u{:}\TopN.\,\varphi$ and is exactly the case that returns
+\emph{unknown}.
+
+\subsection{Finite satisfiability, and the guarantee}
+\label{sec:finsat}
+
+Both $\exists u{:}\eta.\,\varphi$ and $\varphi \guar{\eta} \psi$ need $\eta$ to
+circumscribe a finite search.
+
+\begin{definition}[Finite satisfiability]
+$\eta$ is \emph{finitely satisfiable at budget $\beta$} if $\wit(\eta, \beta)$ is
+a finite set $W$ such that every $x \sat \eta$ is $\ncong$ to some $x' \in W$,
+and the computation of $W$ stays within $\beta$.
+\end{definition}
+
+Sufficient syntactic conditions, checkable in one pass:
+\begin{itemize}[leftmargin=1.6em,itemsep=0.15em]
+\item $\sng{x}$ is finitely satisfiable, with $W = \{x\}$;
+\item $\eta_1 \vee \eta_2$ is, if both are;
+\item $\eta_1 \wedge \eta_2$ is, if \emph{either} is --- intersect the witness set
+of the finite one with a satisfaction test against the other;
+\item $\qt{\varphi}$ is, if $\varphi$ is a \emph{finite-model formula}:
+conjunctions of $\zero$, $\#{=}k$, $x : \sng{y}$, $\dq{\sng{x}}$,
+$\mathsf{Elevation}(\eta', \varphi')$ with $\varphi'$ finite-model, and
+$\varphi_1 \pr \varphi_2$ with both finite-model. These pin a process down to
+finitely many canonical forms;
+\item $\neg \eta$ and $\TopN$ are \emph{not} finitely satisfiable.
+\end{itemize}
+
+$\varphi \guar{\eta} \psi$ quantifies over environments $R$ with
+$\nms{R} \subseteq \llbracket \eta \rrbracket$, which is finite only if $\eta$ is
+finitely satisfiable \emph{and} $R$ is bounded in size. Fully:
+\[
+P \satb \varphi \guar{\eta} \psi
+\quad\text{ranges over}\quad
+\{\, R : \nms{R} \subseteq \wit(\eta, \beta),\ |R| \leq \mathsf{size}(\beta) \,\}.
+\]
+
+\begin{remark}
+The unrestricted $\varphi \rhd \psi$ is $\varphi \guar{\TopN} \psi$ and always
+returns \emph{unknown} on a non-trivial process. The namespace-relative form is
+strictly more useful for the intended applications: a firewall property
+\emph{is} a guarantee against environments confined to a namespace, and the
+confinement is the content of the property rather than an approximation of it.
+\end{remark}
+
+\subsection{Fixpoints}
+
+$\maxfix\,X(\bar u).\varphi$ and $\minfix\,X(\bar u).\varphi$ are the greatest
+and least fixpoints of the functional induced by $\varphi$ in $X$, with $X$
+occurring only positively. The positivity check is syntactic and must count
+negations through $\Rightarrow$ and $\guar{\eta}$, whose left arguments are
+contravariant.
+
+The semantics is by approximation, memoised on the triple (canonical process
+identifier, $X$, instantiated $\bar u$). The memo key uses the \emph{interned
+canonical form} of \S\ref{sec:canon}, not the raw term; using the raw term is the
+classic way to get a checker that is correct but exponentially slow.
+
+\begin{remark}[Where termination actually comes from]
+The memo domain grows during checking, because \textsc{in} mints names.
+Termination is therefore \emph{not} guaranteed by the memo table and must come
+from the budget. This is the single place where an implementer is most likely to
+write something that appears to work on the corpus and diverges on the first real
+input.
+\end{remark}
+
+%% ===================================================================
+\section{Bounded evaluation}
+\label{sec:bounded}
+
+\subsection{The budget}
+\[
+\beta \;=\; (\,\mathit{steps},\ \mathit{depth},\ \mathit{size},\ \mathit{qdepth},\ \mathit{perms}\,)
+\]
+\begin{itemize}[leftmargin=1.6em,itemsep=0.15em]
+\item \emph{steps} --- transitions taken, decremented globally;
+\item \emph{depth} --- $\xrightarrow{\tau}^{*}$ closure depth for $\Diamond$,
+$\Box$, and fixpoint unrolling;
+\item \emph{size} --- maximum $|R|$ for environments in $\guar{\eta}$, and
+maximum component count for constructed witnesses;
+\item \emph{qdepth} --- maximum quote depth of names admitted into any
+instantiation domain;
+\item \emph{perms} --- the bound $K$ of N6.
+\end{itemize}
+
+In the F1R3FLY reading, \emph{steps} is phlo and the remainder is shard
+configuration. In the standalone tool all five are command-line flags.
+
+\subsection{The interval judgement}
+
+\begin{definition}[Interval judgement]
+\[
+P \satb \varphi \;\Rightarrow\; \iv{m}{M}, \qquad m, M \in \{0,1\},\ m \leq M
+\]
+read as: $m = 1$ implies $P \sat \varphi$; $M = 0$ implies $P \nvDash \varphi$;
+$m < M$ means \emph{unknown at this budget}.
+\end{definition}
+
+\[
+\begin{array}{r@{\;=\;}l}
+\llbracket \neg \varphi \rrbracket & \iv{1 - M(\varphi)}{1 - m(\varphi)} \\
+\llbracket \varphi \wedge \psi \rrbracket & \iv{\min(m,m')}{\min(M,M')} \\
+\llbracket \varphi \vee \psi \rrbracket & \iv{\max(m,m')}{\max(M,M')}
+\end{array}
+\]
+
+\[
+\begin{array}{ll}
+\langle \alpha \rangle \varphi,\ \exists,\ \pr:
+  & m = \max \text{ over enumerated witnesses of } m; \\
+  & M = 1 \text{ if the enumeration was cut short by } \beta, \text{ else } \max \text{ of } M \\[0.4em]
+[\alpha] \varphi,\ \forall,\ \guar{\eta}:
+  & M = \min \text{ over enumerated witnesses of } M; \\
+  & m = 0 \text{ if the enumeration was cut short by } \beta, \text{ else } \min \text{ of } m \\[0.4em]
+\minfix: & \text{unroll upward from } \iv{0}{0};\ \text{on exhaustion return } \iv{m_{\text{cur}}}{1} \\
+\maxfix: & \text{unroll downward from } \iv{1}{1};\ \text{on exhaustion return } \iv{0}{M_{\text{cur}}}
+\end{array}
+\]
+
+\begin{remark}[Why a pair and not a three-valued logic]
+A single three-valued Kleene value propagated through $\neg$ loses the
+information about \emph{which} direction the approximation was conservative in. A
+$\minfix$ nested under a negation inside a $\maxfix$ then reports the wrong side.
+The pair form makes negation the swap-and-complement above, which is correct
+under alternation.
+\end{remark}
+
+\subsection{Properties}
+
+\begin{theorem}[Soundness]
+If $P \satb \varphi \Rightarrow \iv{1}{M}$ then $P \sat \varphi$. If
+$P \satb \varphi \Rightarrow \iv{m}{0}$ then $P \nvDash \varphi$.
+\end{theorem}
+\begin{proof}[Proof obligation]
+By induction on $\varphi$, with the cut-short cases discharged by the direction
+of the default in each clause above.
+\end{proof}
+
+\begin{proposition}[Budget monotonicity]
+If $\beta \leq \beta'$ componentwise then
+$m_\beta \leq m_{\beta'} \leq M_{\beta'} \leq M_\beta$.
+\end{proposition}
+
+Monotonicity is cheap to test, and it is the property that makes \emph{unknown}
+trustworthy rather than merely honest.
+
+\begin{proposition}[Exactness]
+If every quantifier and guarantee in $\varphi$ is typed by a finitely satisfiable
+namespace, every fixpoint converges within \emph{depth}, and no enumeration is
+cut short, then $m = M$ and the answer is the unbounded one.
+\end{proposition}
+
+\begin{conjecture}
+\label{conj:frag}
+The finitely-satisfiable fragment is both decidable and adequate for a
+namespace-relative bisimulation.
+\end{conjecture}
+
+This note does not assume Conjecture~\ref{conj:frag}; it assumes only exactness,
+which is immediate. Establishing or refuting it is the principal research
+deliverable attached to this specification, and the outcome determines whether
+\emph{unknown} is a rare answer or the common one.
+
+%% ===================================================================
+\section{Conformance obligations}
+\label{sec:conform}
+
+A conforming implementation must pass all of the following. These are the
+specification's teeth; an implementation that skips them does not conform even if
+it answers correctly on the corpus.
+
+\begin{description}[leftmargin=3.2em,style=nextline,itemsep=0.35em]
+\item[C1 --- Canonicalisation is sound.] For random $P$, $\nrm{P} \scong P$,
+verified by checking that each rewrite applied is an instance of a
+\S\ref{sec:cong} axiom.
+
+\item[C2 --- Canonicalisation is stable (metamorphic).] Generate $P$, apply a
+random sequence of $\scong$-preserving rewrites --- commute a $\pr$, alpha-rename
+a binder, insert $\dq{\qt{Q}}$ for random $Q$, split or merge a restriction ---
+and assert $\Nrm$ is unchanged. This catches canonicaliser bugs that a
+differential test against a naive oracle misses, because the naive oracle has the
+same blind spots.
+
+\item[C3 --- Congruence agrees with \texttt{rhocaml}.] Exhaustively, on all
+closed terms up to $6$ components, quote depth $\leq 3$, over a $3$-name
+alphabet: $\nrm{P} = \nrm{Q}$ iff \texttt{structurallyEquivalent}, and $\ncong$
+iff \texttt{nameEquivalent}.
+
+\item[C4 --- $\Nrm$ refines the node's normal form.] For every term both accept,
+if the node's normaliser and sorter produce equal \texttt{Par}s then $\Nrm$
+produces equal canonical forms. The converse must \emph{fail}, and a regression
+test should pin the witness from Finding~\ref{find:discrepancy}. Silently
+``fixing'' the discrepancy in either direction is a bug.
+
+\item[C5 --- Reduction is conservative over \texttt{rhocaml}.]
+$P \xrightarrow{\tau} P'$ iff \texttt{reduceOnce} reports a step, on every corpus
+term without \texttt{new}.
+
+\item[C6 --- The derived forms hold.] D1--D9 of \S\ref{sec:derived}, as property
+tests against directly implemented primitives.
+
+\item[C7 --- Budget monotonicity.] On random $(P, \varphi, \beta \leq \beta')$.
+
+\item[C8 --- Negation under alternation.] A hand-built suite of formulae with
+$\minfix$ under $\neg$ under $\maxfix$, checked at a budget deliberately too
+small, asserting the interval falls on the correct side. This is the case that
+will be wrong first.
+
+\item[C9 --- Exactness.] For formulae wholly within the finitely-satisfiable
+fragment and a generous budget, $m = M$ on every corpus entry.
+
+\item[C10 --- Namespace logic agreement.] Agreement with \texttt{rhocaml}'s
+\texttt{satisfies} on the namespace-logic fragment, modulo its known
+\texttt{Activity} substitution defect: \texttt{logic.ml} carries a
+\texttt{bug:} comment on collision handling, and both it and \texttt{mc.ml}
+manufacture the substituted name as $\qt{(x!(\zero) \pr y!(\zero))}$, which is a
+stand-in for freshness rather than freshness. Treat \texttt{rhocaml}'s
+\texttt{Activity} answers as advisory and its \texttt{Mixture} and congruence
+answers as authoritative.
+\end{description}
+
+%% ===================================================================
+\section{Open items}
+\label{sec:open}
+
+\begin{openitem}{Group separators in receipts}
+rholang~1.4 separates groups with \verb|;| while \verb|&| joins within a group.
+The reading this note would adopt is that groups are \emph{alternatives} --- the
+receipt commits when some one group is fully matched --- making \verb|;| a
+guarded choice. That reading is unconfirmed and unimplemented in version~1. It
+interacts with \S\ref{sec:lts}, since a choice needs either a committed-choice
+$\tau$ rule or a labelled transition per group. It needs confirmation before
+version~1 freezes, because the knot-encoding corpus uses joins and would use
+groups if they mean what is guessed here.
+\end{openitem}
+
+\begin{openitem}{Revelation of all}
+Caires' logic carries $\revall$ alongside $\reveal$. The reading this note would
+adopt is the iterated form: $P \sat a \revall \varphi$ iff
+$P \scong \NEW\ \bar b\ \IN\ P'$ for the maximal $\bar b$, with
+$P'\{\bar a / \bar b\} \sat \varphi$ under some indexing of $a$. This must be
+checked against \cite{caires04} before implementation; it is not derivable from
+$\reveal$ and the rest, so guessing wrong yields a wrong connective rather than a
+missing one.
+\end{openitem}
+
+\begin{openitem}{Whether $\ncong$ is the right name equivalence}
+This note uses structural congruence of quoted processes, following
+\cite{nslogic,rhocalc} and \texttt{rhocaml}. If the eventual target is
+bisimulation rather than congruence, name equivalence arguably wants to be
+\emph{bisimilarity} of the quoted processes --- a strictly coarser and
+considerably more expensive relation, which would change \S\ref{sec:names},
+\S\ref{sec:canon}, and the entire cost profile of N6. This is the
+highest-leverage open question in the note and should be settled before
+implementation begins.
+\end{openitem}
+
+\begin{openitem}{Which freshness version~1 implements}
+\S\ref{sec:satproc} specifies $\fresh u \notin \eta.\,\varphi$ in general, but
+version~1 implements only the unforgeable reading. The weak reading needs a
+notion of ``the name universe constructed so far'', which is a stateful notion
+the present transition system does not carry.
+\end{openitem}
+
+\begin{openitem}{The input modality and joins}
+Per \S\ref{sec:lts} the input modality observes only single-bind receipts. A
+joined receipt is not $\langle \eta ? u \rangle$ composed with itself, and
+neither source logic has a connective for it. Either a $k$-ary input modality is
+added or the limitation is documented in the user manual. Interacts with
+\textsc{tbc-1}.
+\end{openitem}
+
+\begin{openitem}{\texttt{match} and ground data}
+Out of scope in \S\ref{sec:terms}, but every real rholang contract uses them, so
+the F1R3FLY corpus is unreachable without them. Adding \texttt{match} introduces
+a spatial-pattern sublanguage that overlaps the logic's own spatial connectives,
+and the relationship between the two is worth designing rather than accreting.
+\end{openitem}
+
+%% ===================================================================
+\begin{thebibliography}{9}
+
+\bibitem{caires04}
+L.~Caires.
+\newblock Behavioral and spatial observations in a logic for the
+$\pi$-calculus.
+\newblock In \emph{Foundations of Software Science and Computation Structures
+(FoSSaCS)}, 2004.
+
+\bibitem{nslogic}
+L.~G. Meredith and M.~Radestock.
+\newblock Namespace logic: a logic for a reflective higher-order calculus.
+\newblock In \emph{Trustworthy Global Computing (TGC)}, pages 353--369, 2005.
+
+\bibitem{rhocalc}
+L.~G. Meredith and M.~Radestock.
+\newblock A reflective higher-order calculus.
+\newblock In \emph{ETAPS 2005 Satellite Events (FInCo)}, pages 49--67, 2005.
+
+\bibitem{rhocaml}
+L.~G. Meredith.
+\newblock \texttt{rhocaml} --- an OCaml implementation of the \rhoc{}, its
+namespace logic, and a naive model checker.
+\newblock \url{https://github.com/leithaus/rhocaml}.
+
+\bibitem{f1r3node}
+F1R3FLY.io.
+\newblock \texttt{f1r3node-rust}, commit \texttt{4a25cf48}, 25 August 2026.
+\newblock \url{https://github.com/F1R3FLY-io/f1r3node-rust}.
+
+\bibitem{f1r3space}
+F1R3FLY.io.
+\newblock \texttt{F1R3Space} --- Rust port of the spatial logic model checker.
+\newblock \url{https://github.com/F1R3FLY-io/F1R3Space}.
+
+\end{thebibliography}
+
+\end{document}
