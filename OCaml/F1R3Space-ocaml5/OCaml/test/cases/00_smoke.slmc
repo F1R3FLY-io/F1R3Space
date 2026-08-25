@@ -1,9 +1,0 @@
-/* smoke case: behavioural + spatial + structural connectives */
-defproc Buffer(i,o) = i?(x).o!(x).Buffer(i,o);
-defproc Ring(a,b) = new c in (Buffer(a,c) | Buffer(c,b));
-defprop deadlock_free = maxfix X.(<> true and [] X);
-check Ring(a,b) |= deadlock_free;
-check Ring(a,b) |= 1 | 1;
-check Ring(a,b) |= not void;
-check Ring(a,b) |= reveal c.true;
-quit;

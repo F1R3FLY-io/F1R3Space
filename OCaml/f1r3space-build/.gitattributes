@@ -1,7 +1,0 @@
-# The upstream SLMC drop has MIXED line endings (12 files CRLF, 10 LF, and
-# piastnode.mli has a single stray CR). Do NOT let git normalise them: that
-# would silently rewrite the vendored tree and destroy provenance.
-OCaml/** -text
-*.ml   text eol=lf
-*.mli  text eol=lf
-*.rs   text eol=lf
