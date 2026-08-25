@@ -1,0 +1,61 @@
+// examples/firewall.f1s
+//
+// The application from Meredith and Radestock's namespace logic paper: a
+// constraint on which names a process may respond on, expressed as a namespace.
+// Run with:  cargo run -- examples/firewall.f1s
+
+// --------------------------------------------------------------- the ports
+// Names are quoted processes, so a "port number" is just a distinct process.
+// @(0) is port 0, @(@(0)!(0)) is port 1, and so on.
+
+proc Server   = for(req <- @(0)){ *req } | for(req <- @(@(0)!(0))){ *req }
+proc Rogue    = for(req <- @(0)){ *req } | for(req <- @(@(@(0)!(0))!(0))){ *req }
+
+// -------------------------------------------------------- the firewall rule
+// "Every input this process can perform is on a subject in the allowed range."
+// The dual modality [eta ? u] is the universal, so this refutes as soon as one
+// receipt sits outside the namespace.
+
+form Allowed  = [ ~({@(0)} \/ {@(@(0)!(0))}) ? u ] ff
+
+check Server |= Allowed
+check Rogue  |= Allowed
+
+// ---------------------------------------------------------- namespace sorts
+// `topN` is primitive, not an abbreviation for `@(tt)`, so the unforgeable
+// names are definable as `topN /\ ~@(tt)`. Neither source logic could say this.
+
+proc Secret   = new k in { k!(0) }
+proc Public   = @(0)!(0)
+
+form OnUnforgeable = rev b. <{b} ! topN> 0
+form OnQuoted      = <@(tt) ! topN> 0
+
+check Secret |= OnUnforgeable
+check Public |= OnQuoted
+check Public |= OnUnforgeable
+
+// ------------------------------------------------------------ derived forms
+// Elevation, D8 of the semantics note: "this process is exactly one message on
+// a subject in eta carrying a phi-payload".
+
+proc Msg = @(0)!(@(0)!(0))
+
+form IsSingleMessage = <{@(0)} ! @(<topN!topN> tt)> 0
+check Msg |= IsSingleMessage
+
+proc TwoMsgs = @(0)!(0) | @(0)!(0)
+check TwoMsgs |= IsSingleMessage
+
+// -------------------------------------------------------------- reachability
+// A persistent receipt keeps the system live forever, so `always <tau> tt`
+// holds; the fixpoint converges and the answer is exact rather than unknown.
+
+proc Live = @(0)!(0) | for(u <= @(0)){ @(0)!(0) }
+check Live |= always <tau> tt
+check Live |= ev 0
+
+// A deadlocked process: the least fixpoint terminates immediately.
+proc Stuck = for(u <- @(0)){ 0 }
+check Stuck |= minfix X(). 0 \/ <tau> X()
+check Stuck |= <tau> tt

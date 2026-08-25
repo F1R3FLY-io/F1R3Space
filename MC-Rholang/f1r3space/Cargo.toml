@@ -1,0 +1,16 @@
+[package]
+name = "f1r3space"
+version = "0.1.0"
+edition = "2021"
+description = "Model checker for the rho calculus against a hybrid spatial-behavioural / namespace logic"
+license = "Apache-2.0"
+
+[dependencies]
+
+[[bin]]
+name = "f1r3space"
+path = "src/main.rs"
+
+[lib]
+name = "f1r3space"
+path = "src/lib.rs"
