@@ -1,0 +1,47 @@
+// A worked example in F1R3Ware's spec-facing surface syntax.
+// Bare identifiers denote free unforgeable atoms; `new` binds fresh ones.
+
+// `k` occurs ONLY inside the guard. Scope may not be minimised past the
+// receipt, and the naive occurrence function -- computed over terms, when a
+// guard is not a term -- gets this wrong. Obligation `ob:scope`.
+proc Firewall = new k in { for( y <- c where y : k ){ *y } }
+
+// One message, one receptor: one candidate, which fires.
+proc Race = c!(0) | for( y <- c ){ 0 }
+
+// Two data on one channel, one receptor: two candidates, ONE conflict
+// component, two maximal matchings. This is the shape stage two weights.
+proc TwoData = c!(0) | c!(*d) | for( y <- c ){ 0 }
+
+// Two independent races: two components. Components TENSOR, they do not
+// sum -- conflating the two is the deeper of the bugs the v5 analysis found.
+proc Independent = c!(0) | for( y <- c ){ 0 } | d!(0) | for( z <- d ){ 0 }
+
+// A join: one receipt, two patterns, two data. One candidate.
+proc Join = c!(0) | d!(0) | for( y <- c & z <- d ){ 0 }
+
+// Proposition 10.3. The guard's value is a fixed point of the operator it
+// gates, and both truth values are fixed points: v <=> v.
+proc Ungrounded = c!(0) | for( y <- c where <0>true ){ 0 }
+
+// The negated twin -- "fire only if nothing else can move" -- has no fixed
+// point at all. Adding a transition removes a transition, so the operator
+// is not monotone in the truth order and Knaster-Tarski does not apply.
+proc Ungrounded2 = c!(0) | for( y <- c where ~<0>true ){ 0 }
+
+// A dead guard: present, and cannot move (Remark 5.4).
+proc Dead = c!(0) | for( y <- c where false ){ 0 }
+
+form Live     = <0>true
+form Reaches0 = ev 0
+
+check Race        |= Live
+check Race        |= Reaches0
+check Race        |= [0]0
+check Firewall    |= Live
+check TwoData     |= Live
+check Join        |= Reaches0
+check Dead        |= Live
+check Dead        |= #=2
+check Ungrounded  |= Live
+check Ungrounded2 |= Live

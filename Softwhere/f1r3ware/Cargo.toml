@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fw-arena",
+    "crates/f1r3eq",
+    "crates/fw-logic",
+    "crates/fw-lts",
+    "crates/fw-check",
+    "crates/fw-parse",
+    "crates/f1r3ware",
+    "crates/fw-conform",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+fw-arena = { path = "crates/fw-arena" }
+f1r3eq   = { path = "crates/f1r3eq" }
+fw-logic = { path = "crates/fw-logic" }
+fw-lts   = { path = "crates/fw-lts" }
+fw-check = { path = "crates/fw-check" }
+fw-parse = { path = "crates/fw-parse" }
+fw-conform = { path = "crates/fw-conform" }

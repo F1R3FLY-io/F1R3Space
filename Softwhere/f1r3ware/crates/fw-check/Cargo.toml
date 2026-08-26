@@ -1,0 +1,10 @@
+[package]
+name = "fw-check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fw-arena = { workspace = true }
+fw-logic = { workspace = true }
+fw-lts   = { workspace = true }

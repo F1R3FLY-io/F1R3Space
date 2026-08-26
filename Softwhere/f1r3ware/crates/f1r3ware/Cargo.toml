@@ -1,0 +1,17 @@
+[package]
+name = "f1r3ware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fw-arena = { workspace = true }
+f1r3eq   = { workspace = true }
+fw-logic = { workspace = true }
+fw-lts   = { workspace = true }
+fw-check = { workspace = true }
+fw-parse = { workspace = true }
+
+[[bin]]
+name = "f1r3ware"
+path = "src/main.rs"
