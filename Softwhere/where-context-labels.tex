@@ -1,0 +1,1164 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1.05in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{stmaryrd}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+\usepackage{enumitem}
+\usepackage[T1]{fontenc}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\setlength{\emergencystretch}{2.5em}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Theorem environments
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{convention}[theorem]{Convention}
+\newtheorem{decision}[theorem]{Decision}
+\newtheorem{obligation}[theorem]{Obligation}
+\newtheorem{openitem}[theorem]{Open item}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Macros.  NOTATION RULES OBSERVED THROUGHOUT:
+%   * the rho calculus is never written with the Greek letter rho
+%   * quoting is @P, dropping is *x, at every sort; corner quotes appear nowhere
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newcommand{\rhoc}{\textsf{rho}}
+\newcommand{\rhow}{\textsf{rho}_{\textsf{w}}}
+\newcommand{\scong}{\equiv}
+\newcommand{\nequiv}{\equiv_{\mathcal{N}}}
+\newcommand{\Nf}{\mathcal{N}}
+\newcommand{\Proc}{\mathcal{P}}
+\newcommand{\Names}{\mathcal{N}}
+\newcommand{\Cand}{\mathrm{Cand}}
+\newcommand{\Inst}{\mathrm{Inst}}
+\newcommand{\comps}{\mathrm{comps}}
+\newcommand{\wit}{\mathrm{witnesses}}
+\newcommand{\fv}{\mathrm{fv}}
+\newcommand{\nof}{\mathrm{n}}
+\newcommand{\Redex}{\mathrm{Redex}}
+\newcommand{\sem}[1]{[\![#1]\!]}
+\newcommand{\Bool}{\mathbb{B}}
+\newcommand{\V}{\mathbb{V}}
+\newcommand{\Nat}{\mathbb{N}}
+
+\newcommand{\ffor}{\textsf{for}}
+\newcommand{\fwhere}{\textsf{where}}
+\newcommand{\fnew}{\textsf{new}}
+\newcommand{\fin}{\textsf{in}}
+\newcommand{\frev}{\mathsf{rev}}
+\newcommand{\fhide}{\mathsf{hide}}
+\newcommand{\ffree}{\mathsf{free}}
+\newcommand{\fresh}{\mathsf{N}}
+\newcommand{\topn}{\top_{\Names}}
+\newcommand{\botn}{\bot_{\Names}}
+\newcommand{\guar}{\rhd}
+\newcommand{\maxfix}{\mathsf{maxfix}}
+\newcommand{\minfix}{\mathsf{minfix}}
+
+% The four modalities.  Left bracket carries the ENVIRONMENT quantifier,
+% right bracket carries the SYSTEM quantifier;  angle = exists, square = forall.
+\newcommand{\may}[1]{\left\langle #1 \right\rangle}
+\newcommand{\mst}[1]{\left[ #1 \right]}
+\newcommand{\gua}[1]{\left\langle #1 \right]}
+\newcommand{\rcp}[1]{\left[ #1 \right\rangle}
+
+\lstdefinestyle{rholang}{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  morekeywords={for,new,in,where,proc,form,check,set},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  framesep=5pt,
+  rulecolor=\color{black!35},
+  xleftmargin=6pt,
+  aboveskip=9pt,
+  belowskip=9pt
+}
+\lstset{style=rholang}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\title{\bfseries Context-Labelled Hybrid Logic for a\\ rho Calculus with Where-Clauses\\[6pt]
+\large The guard is the input label's payload slot,\\
+and a context label carries two quantifiers, not one}
+
+\author{L.\,G.\ Meredith\\ \small F1R3FLY.io}
+
+\date{F1R3FLY.io working note --- August 2026\\[2pt]
+\normalsize Stage one of three: crisp clause, drawn from the logic itself}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The F1R3Space semantics note specifies a model checker for the rho calculus
+against a hybrid logic combining Caires' spatial-behavioural connectives with the
+name-sort connectives of namespace logic, and it places the \texttt{where} clause
+explicitly out of scope --- the clause is the checker's caller, not its input.
+This note puts the clause inside, and finds that doing so is not an extension of
+that design but a replacement of its modalities.
+
+The obstruction is that satisfaction can no longer be defined by induction on
+formulae: deciding a modal formula requires a transition, a transition requires
+deciding a guard, and the guard is not a subformula of anything. The repair is to
+discharge the guard at the communication rule rather than at satisfaction, so
+that spatial connectives see it as inert syntax and only the modalities consult
+it. A receipt with an unsatisfiable guard is then a component that is present and
+cannot move, which is the right reading, and the term language's own binding
+structure supplies the substitution that closes the guard.
+
+Once the guard is discharged there, the labels want to be contexts rather than
+actions, for a reason that is about the clause and not about taste. An output
+context has a payload argument; a receipt has no payload argument, only a binder
+and a guard, so the constraint on what a receipt-shaped context will accept has
+nowhere to live except the \texttt{where} slot. Without the clause the label
+language is asymmetric. This is an argument for the clause that has nothing to do
+with expressiveness.
+
+Context labels are then generated by the term grammar, closed under composition,
+with the identity context giving the internal action. Two consequences follow.
+Joins become native --- a label's decomposition of the observed term is exactly an
+injective assignment of patterns to resting messages --- so the k-ary input
+modality the previous design lacked is not needed. And the modality set doubles:
+a context label carries an environment quantifier and a system quantifier, giving
+four modalities in two dual pairs, of which \emph{receptivity} --- every context
+of this shape reacts --- is the one security applications keep asking for and the
+one that is not expressible from the may/must pair. The four are the four
+coalitions of a two-player game, which is where stage three will pick the
+argument up.
+
+We give the semantics, the provenance analysis that tells an implementation where
+the substitution comes from in each case, the fragment condition that makes
+guards in labels well behaved, the derived forms that recover the previous
+design's eighteen connectives, twelve conformance obligations, and the parameters
+to leave open so that grading and alternative clause logics are instantiations
+rather than rewrites.
+\end{abstract}
+
+\tableofcontents
+
+%==============================================================================
+\section{Status, and what this replaces}\label{sec:status}
+
+This note specifies a logic and a checker. It is \emph{not} a revision of
+\texttt{F1R3Space/\allowbreak MC-Rholang/\allowbreak rho-slmc-semantics.md}\ draft~0.1, and an
+implementation conforming to that note does not conform to this one. Where the
+two agree, this note says so and does not repeat the argument.
+
+\paragraph{Carried over unchanged.} The term language's shape, the two name kinds
+and the unforgeable/quoted distinction, name equivalence $\nequiv$, the
+canonicalisation programme N1--N6 and the canonicity theorem, the observation
+that congruence is an identifier comparison once terms are hash-consed in
+canonical form, the interval judgement, and the budget. Sections
+\ref{sec:terms}--\ref{sec:reduction} state only the deltas.
+
+\paragraph{Replaced.} The label language (draft 0.1 \S7.1), the transition
+rules that mention labels (\S7.2), the symbolic-input machinery (\S7.4), the
+logic's grammar and satisfaction at the process sort (\S8.1, \S8.3), the derived
+forms D1--D9 (\S8.4) --- which invert polarity --- and the modality set, which
+grows from three primitives to four.
+
+\paragraph{Closed by this note.} Draft 0.1's TBC-5, the absence of a connective
+for joined receipts: an input context label decomposes the observed term by an
+injective assignment of patterns to resting messages, which is exactly a
+candidate, so joins are native and no $k$-ary modality is required.
+
+\paragraph{Naming.} The checker needs a name distinct from \texttt{f1r3space},
+which remains the reference implementation of draft 0.1. This note does not
+choose one.
+
+%==============================================================================
+\section{Conventions}\label{sec:conv}
+
+\begin{convention}[Quotation, at every sort]\label{conv:at}
+Quoting is written $@P$ and dropping $*x$, in formulae exactly as in terms.
+Corner quotes appear nowhere, at no sort. Where draft 0.1 wrote a singleton
+namespace with corner quotes, this note writes the name.
+\end{convention}
+
+\begin{convention}[Terms as formulae]\label{conv:nominal}
+A closed term standing in a formula position denotes its congruence class. At the
+process sort a closed $P$ is the formula satisfied by exactly those $Q \scong P$;
+at the name sort a closed name $x$ is the namespace $\{\, y : y \nequiv x \,\}$.
+\end{convention}
+
+Convention~\ref{conv:nominal} is what makes Convention~\ref{conv:at} affordable.
+The two readings of $@P$ agree: read as a name term it denotes the singleton
+$\{@P\}$, and read through the quotation namespace $@\phi$ with $\phi = P$ it
+denotes the names quoting $P$-processes, which is the same set. One symbol,
+because there is one meaning.
+
+These are the nominals, and they are what makes the logic hybrid. The name sort
+has them for the same reason draft 0.1 introduced $x : \eta$: without a
+singleton, literal input labels would need a primitive of their own.
+
+\begin{remark}[Why the name-term nominal cannot be dropped]\label{rem:atom}
+For quoted names Convention~\ref{conv:nominal} is redundant: the singleton of
+$@P$ is $@P$, already writable as a quotation namespace. It is \emph{not}
+redundant for unforgeable names. Draft 0.1 decides that $a \models @\phi$ is
+false for every unforgeable $a$ and every $\phi$, including $\top$, and the
+decision is load-bearing: it is what forces $\topn$ to be primitive rather than
+an abbreviation for $@\top$, which in turn is what lets
+$\topn \wedge \neg @\top$ name the namespace of capabilities that cannot be
+manufactured. Canonicalisation agrees, since N1 eliminates $@{*}x \to x$ and so
+$\Nf(a) = a$ is never syntactically of the form $@Q$. So $@$ reaches every
+constructible name and no atom, and the atom's singleton has to come from
+somewhere else.
+
+The asymmetry is not notational. It is the unforgeable/quoted split that draft
+0.1 calls the entire subject matter of revelation, hiding and freshness, showing
+up in the notation rather than being hidden by a second quote symbol that looked
+like the first.
+\end{remark}
+
+Vectors are written $\vec{y}$, $\vec{x}$. The calculus is never written with the
+Greek letter rho. Substitutions act on the right, $P\sigma$.
+
+%==============================================================================
+\section{The term language}\label{sec:terms}
+
+\begin{definition}[Syntax]\label{def:syntax}
+\[
+\begin{array}{rcll}
+  P,Q &::=& 0 & \text{null}\\
+      &\mid& x!(P) & \text{output, asynchronous}\\
+      &\mid& \ffor(\, y_1 \mathbin{\alpha} x_1 \ \&\ \cdots \ \&\
+             y_m \mathbin{\alpha} x_m \ \fwhere\ c \,)P
+             & \text{receipt, } m \geq 1\\
+      &\mid& P \mid Q & \text{composition}\\
+      &\mid& {*}x & \text{drop}\\
+      &\mid& \fnew\ \vec{u}\ \fin\ P & \text{restriction}\\[4pt]
+  x,y &::=& @P \ \mid\ a \ \mid\ u
+      & \text{quote, unforgeable atom, variable}\\[4pt]
+  \alpha &::=& \leftarrow \ \mid\ \Leftarrow
+      & \text{linear, persistent}
+\end{array}
+\]
+The guard $c$ is a process formula of \S\ref{sec:logic}, open in $\vec{y}$.
+Omitting the clause abbreviates $\fwhere\ \top$.
+\end{definition}
+
+\begin{definition}[Binding]\label{def:bind}
+A receipt binds $\vec{y}$ in \emph{both} the guard $c$ and the continuation, and
+in neither case in the subjects $\vec{x}$. Restriction binds as usual. A term is
+closed when it has no free name variables; the checker's input is always closed.
+\end{definition}
+
+Definition~\ref{def:bind} is the only new binding structure in the note and it is
+where the whole design turns. The guard sits inside the binder, so it can speak
+about what was received; that is what makes it a guard rather than a
+precondition, and it is what
+Definition~\ref{def:label} will reuse to give an input context a payload
+specification.
+
+\begin{remark}[Guard-free terms]
+A term with no clause other than $\top$ is a term of draft 0.1, and \S\ref{sec:reduction}
+gives it the same reductions. Conservativity over the guard-free fragment is
+Obligation~\ref{ob:conserv}.
+\end{remark}
+
+Deliberately out of scope, each additively re-introducible: \textsf{match},
+ground data and the expression language, \textsf{bundle}, \textsf{contract} sugar,
+and the \texttt{;} group separator. The first of these is not innocent; see
+Open item~\ref{op:match}.
+
+%==============================================================================
+\section{Congruence and canonicalisation}\label{sec:cong}
+
+Structural congruence and the canonicalisation programme N1--N6 are draft 0.1's.
+Three deltas, and a decision.
+
+\paragraph{N1 recurses into guards.} A guard is a formula, a formula contains
+names, a name contains a process. Reflection must be applied inside guards or
+$\Nf$ is not idempotent. Quote depth counts through guards for the same reason.
+
+\paragraph{N3's binder-sharing graph gains edges from guards.} A name occurring
+only inside a guard is a real occurrence, because $x : a$ can test it. In
+\[
+  \fnew\ a\ \fin\ \bigl(\ \ffor(y \leftarrow x\ \fwhere\ y : a)P \ \mid\ R\ \bigr)
+\]
+scope may not be minimised past the receipt, even when $a$ occurs nowhere in $P$
+or $R$. This is the delta most likely to be implemented wrongly, because the
+naive occurrence function is computed over terms and a guard is not a term; it is
+pinned by Obligation~\ref{ob:scope}.
+
+\paragraph{N5's order extends to formulae.} Formulae are interned in the same
+arena as terms, so guard equality is an identifier comparison, exactly as
+congruence is.
+
+\begin{decision}[Guards compare syntactically]\label{dec:intensional}
+Two receipts are congruent when their guards have the same normal form, not when
+their guards are logically equivalent. Congruence therefore stays decidable and
+remains identifier equality.
+\end{decision}
+
+The price is that $\scong$ is intensional in guards: $\fwhere\ \top$ and
+$\fwhere\ \top \wedge \top$ are identified only because normalisation identifies
+them, and $\fwhere\ \phi$ and $\fwhere\ \neg\neg\phi$ are identified only if
+normalisation reaches that far. The alternative --- congruence up to logical
+equivalence --- is undecidable, and it is the same question draft 0.1 raises about
+whether $\nequiv$ should be structural congruence or bisimilarity of the quoted
+processes, one sort up. Open item~\ref{op:intensional} records the pair.
+
+%==============================================================================
+\section{Reduction}\label{sec:reduction}
+
+\begin{definition}[Candidates]\label{def:cand}
+Fix a term $P$ and a receipt occurrence $r$ in it with patterns $\vec{y}$ on
+subjects $\vec{x}$. A \emph{candidate} at $r$ is an injective assignment $\sigma$
+of the patterns of $r$ to messages $x_i'!(S_i)$ resting in $P$ with
+$x_i' \nequiv x_i$. $\Cand(P,r)$ is the set of candidates. We write $\sigma$ also
+for the induced substitution $\{@S_1/y_1,\dots,@S_m/y_m\}$.
+\end{definition}
+
+\begin{definition}[The redex of a candidate]\label{def:redex}
+\[
+  \Redex(r,\sigma) \;=\; x_1!(S_1) \mid \cdots \mid x_m!(S_m)
+    \ \mid\ \ffor(\vec{y} \mathbin{\alpha} \vec{x}\ \fwhere\ c)P' .
+\]
+\end{definition}
+
+\begin{definition}[Guarded communication]\label{def:comm}
+\[
+\frac{\;\Redex(r,\sigma) \models c\sigma\;}
+     {\;\Redex(r,\sigma) \;\longrightarrow\;
+        \begin{cases}
+          P'\sigma & \alpha = \leftarrow\\[2pt]
+          P'\sigma \mid \ffor(\vec{y} \Leftarrow \vec{x}\ \fwhere\ c)P'
+                   & \alpha = \Leftarrow
+        \end{cases}\;}
+\quad\textsc{(comm)}
+\]
+closed under composition, under $\fnew$, and under $\scong$.
+\end{definition}
+
+\begin{remark}[The guard is discharged here, not at satisfaction]\label{rem:where}
+This is the point on which the design rests. The obvious alternative --- stating
+the clause at the top of the satisfaction relation, as
+$\ffor(\vec{y}\leftarrow\vec{x}\ \fwhere\ c)P \models \phi$ iff
+$\exists \sigma.\ \ffor(\vec{y}\leftarrow\vec{x})P \models \phi\sigma \wedge
+c\sigma$ --- has two defects. It is a may-clause, so it needs an implication twin
+under boxes and negation stops being swap-and-complement; and with $c = \bot$ it
+makes the receipt satisfy \emph{no} formula at all, not $\top$, not $\#{=}1$,
+not the negation of $0$, so the term falls out of the model rather than becoming
+inert.
+
+Discharging at \textsc{(comm)} fixes both. Spatial and propositional connectives
+see the guard as inert syntax, which is what $0$, $\phi\mid\psi$, $\#\bowtie k$
+and $*\eta$ should do; only the modalities consult it, and they consult it
+through the transition relation, where the polarity of the surrounding modality
+supplies the right quantifier automatically. A receipt guarded by $\bot$ is a
+component that is present and cannot move, which is what a dead guard means.
+\end{remark}
+
+\begin{decision}[The frame is the redex]\label{dec:frame}
+The guard is evaluated at $\Redex(r,\sigma)$. This is not a choice among several
+readings; \textsc{(comm)} has no other term in scope.
+\end{decision}
+
+\begin{proposition}[Composition closure]\label{prop:closure}
+If $P \longrightarrow P'$ then $P \mid R \longrightarrow P' \mid R$ for every
+$R$.
+\end{proposition}
+
+\begin{proof}
+Immediate from Decision~\ref{dec:frame}: the premise of \textsc{(comm)} mentions
+only $\Redex(r,\sigma)$, which is unchanged by composition with $R$, and
+$\Redex(r,\sigma)$ is a sub-multiset of the components of $P \mid R$ whenever it
+is one of $P$.
+\end{proof}
+
+An \emph{ambient} frame --- the guard reading the whole enclosing term --- would
+require the guard to be consulted at the composition rule, which is a different
+rule and a different theory, and Proposition~\ref{prop:closure} would fail. The
+graded where-clause papers take the ambient reading and get \emph{plasticity} from
+it: a clause whose value depends on a belief resting on a channel revalues itself
+when the belief is revised, with no update function and no schedule. That
+property is not inherited here. What is available instead is that a guard may
+speak about data resting on channels it names, through $@$ and the modalities,
+from inside the redex. Whether that suffices is Open
+item~\ref{op:plasticity}.
+
+\begin{decision}[Guard evaluation is charged, and resolved differently by the
+two consumers]\label{dec:charge}
+Evaluating $c\sigma$ at a candidate that does not go on to fire consumes budget
+and changes nothing else. An interpreter fires only when the guard's value is
+definitely true; a checker retains the interval. Their agreement is
+Obligation~\ref{ob:agree}.
+\end{decision}
+
+%==============================================================================
+\section{Context labels}\label{sec:labels}
+
+\begin{definition}[Labels]\label{def:label}
+\[
+\begin{array}{rcll}
+  K &::=& 0 & \text{identity context}\\
+    &\mid& \eta!(\psi) & \text{output context}\\
+    &\mid& \ffor(\, y_1 \leftarrow \eta_1\ \&\ \cdots\ \&\
+           y_m \leftarrow \eta_m\ \fwhere\ \psi \,)\phi
+         & \text{input context}\\
+    &\mid& K \mid K & \text{composite}
+\end{array}
+\]
+with $\vec{y}$ bound in $\psi$ and in $\phi$.
+\end{definition}
+
+The label language is the term language with namespaces at the name positions and
+formulae at the process positions. That is the whole of it: one label former per
+term former, closure under composition, and the identity context for the case
+where the environment contributes nothing.
+
+\begin{remark}[The guard is the input label's payload slot]\label{rem:slot}
+An output context has a payload argument, so the specification of what it sends
+has an obvious home. A receipt has no payload argument --- it has a binder and a
+guard --- so the specification of what it will accept has nowhere to live except
+the \texttt{where} slot. $\eta!(\psi)$ constrains the payload the context
+\emph{sends}; $\ffor(\vec{y} \leftarrow \vec\eta\ \fwhere\ \psi)\phi$ constrains
+the payload the context \emph{receives}. Exact duals, same sort of $\psi$.
+
+Without a \texttt{where} clause in the term language the label language is
+asymmetric, and one of its two non-trivial generators cannot say what it wants.
+This is an argument for the clause that is independent of any expressiveness
+claim, and it is the reason this note treats the clause as belonging to the
+calculus rather than to its pragmatics.
+\end{remark}
+
+\begin{definition}[Well-formed labels]\label{def:wflabel}
+A guard occurring in a label must be an \emph{N-guard} (\S\ref{sec:fragments}):
+a Boolean combination of name assertions $y_i : \eta$.
+\end{definition}
+
+A label whose guard could read the ambient term would not be a label: its meaning
+would vary with the thing it observes. Definition~\ref{def:wflabel} is the
+condition that makes the guard's value a function of $\sigma$ alone, so that
+$\psi\sigma$ is closed and frame-free. It is a constraint the label position
+imposes and the term position does not, and it is worth checking at parse time
+rather than discovering when two labels that ought to be equal are not.
+
+\begin{definition}[Instances]\label{def:inst}
+$\Inst(K)$, the closed terms instantiating $K$:
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+\item $\Inst(0) = \{\,0\,\}$.
+\item $\Inst(\eta!(\psi)) = \{\, x!(Q) \;:\; x \models \eta,\ Q \models \psi \,\}$.
+\item $\Inst(\ffor(\vec{y} \leftarrow \vec\eta\ \fwhere\ \psi)\phi)$ is the set of
+      $\ffor(\vec{y} \leftarrow \vec{x}\ \fwhere\ \psi)Q$ with
+      $x_i \models \eta_i$, $\fv(Q) \subseteq \vec{y}$, and
+      $Q\sigma \models \phi\sigma$ for every $\sigma$ with $\models \psi\sigma$.
+\item $\Inst(K_1 \mid K_2) = \{\, \hat K_1 \mid \hat K_2 \,\}$ componentwise.
+\end{itemize}
+\end{definition}
+
+The continuation obligation is quantified over all guard-admissible $\sigma$ so
+that membership in $\Inst(K)$ is settled before the context meets anything ---
+which is what a context is. The canonical instance is $\phi = 0$ with $Q = 0$: a
+pure consumer, which tests the observed term and leaves nothing of itself behind.
+General $\phi$ is a probe that leaves a trace.
+
+\begin{definition}[Reaction]\label{def:react}
+Mark the components of $\hat K$. Write $P \mid \hat K \longrightarrow_K P'$ when
+there is a \textsc{(comm)} derivation of the step in which every marked component
+is a premise: every marked message is consumed by the firing receipt, and if
+$\hat K$ contains a receipt then that receipt is the one that fires.
+\end{definition}
+
+\begin{remark}[Why the marking is not optional]\label{rem:mark}
+Without it, $P \mid \hat K \longrightarrow P'$ is satisfied by any internal step
+of $P$ whatsoever, on any subject, and the label's namespace and payload
+specification do no work at all: every term with a $\tau$ would satisfy every
+label. The condition is on the \emph{derivation}, not on $P'$, which is the
+honest place for it --- a residual carries no record of which premises produced
+it. It is also what a minimal reacting context means, and it is the point at
+which this note touches the residual-pushout material rather than merely
+resembling it. Obligation~\ref{ob:react} tests it.
+\end{remark}
+
+\begin{remark}[The step is single]
+$\longrightarrow_K$ is one \textsc{(comm)}, not its reflexive transitive closure.
+Over many steps the context could collude --- supply a receptor of its own, take
+something from $P$, act on it --- and the modality would be observing a two-party
+protocol rather than a single reaction. It would also break the descent of the
+induction on formulae, which relies on one transition per modality.
+\end{remark}
+
+%==============================================================================
+\section{The logic}\label{sec:logic}
+
+\begin{definition}[Grammar]\label{def:grammar}
+Process formulae:
+\[
+\begin{array}{rcll}
+  \phi,\psi &::=& \top \mid \bot \mid \neg\phi \mid \phi \wedge \psi
+                  \mid \phi \vee \psi \mid \phi \Rightarrow \psi &\\
+     &\mid& 0 \ \mid\ \phi \mid \psi \ \mid\ \phi \guar_\eta \psi
+            \ \mid\ \#\bowtie k & \text{spatial}\\
+     &\mid& x : \eta \ \mid\ {*}\eta & \text{reflective}\\
+     &\mid& P & \text{process nominal}\\
+     &\mid& \frev\ a.\,\phi \ \mid\ \fhide\ a.\,\phi
+            \ \mid\ \fresh\, u \notin \eta.\,\phi \ \mid\ \ffree(a)
+            & \text{restriction}\\
+     &\mid& \may{K}\phi \ \mid\ \mst{K}\phi
+            \ \mid\ \gua{K}\phi \ \mid\ \rcp{K}\phi & \text{modalities}\\
+     &\mid& \exists u{:}\eta.\,\phi \ \mid\ \forall u{:}\eta.\,\phi
+            & \text{typed quantification}\\
+     &\mid& \Diamond\phi \ \mid\ \Box\phi & \text{temporal}\\
+     &\mid& \maxfix X(\vec u).\phi \ \mid\ \minfix X(\vec u).\phi
+            \ \mid\ X(\vec x) & \text{fixpoints}
+\end{array}
+\]
+Name formulae:
+\[
+  \eta \;::=\; \topn \ \mid\ \botn \ \mid\ \neg\eta \ \mid\ \eta \wedge \eta'
+        \ \mid\ \eta \vee \eta' \ \mid\ @\phi \ \mid\ x
+\]
+where in the nominal cases $P$ and $x$ are closed terms
+(Convention~\ref{conv:nominal}).
+\end{definition}
+
+Relative to draft 0.1: the three action modalities $\may{\eta!\eta'}$,
+$\may{\eta ? u}$, $\may{\tau}$ and their duals are gone, replaced by the four
+context modalities; the corner-quote singleton is gone, replaced by the name-term
+nominal; and the process nominal is new. Everything else is as it was.
+
+\subsection{Satisfaction at the name sort}
+
+\[
+\begin{array}{lcl}
+  x \models \topn && \text{always}\\
+  x \models \botn && \text{never}\\
+  x \models \neg\eta &\text{iff}& \text{not } x \models \eta\\
+  x \models \eta \wedge \eta' &\text{iff}& x \models \eta \text{ and } x \models \eta'\\
+  x \models \eta \vee \eta' &\text{iff}& x \models \eta \text{ or } x \models \eta'\\
+  x \models y &\text{iff}& x \nequiv y\\
+  x \models @\phi &\text{iff}& \Nf(x) = @Q \text{ for some } Q, \text{ and } Q \models \phi
+\end{array}
+\]
+
+The last clause is well defined because after canonicalisation every name is
+unambiguously either a quote or an atom, and it is false at every atom by
+Remark~\ref{rem:atom}. Two namespaces neither source logic could write remain
+available: $@\top$, the quoted names, and $\topn \wedge \neg @\top$, the
+unforgeable ones.
+
+\subsection{Satisfaction at the process sort}
+
+Throughout, $P$ is closed. Propositional clauses are standard.
+
+\[
+\begin{array}{lcl}
+  P \models 0 &\text{iff}& \Nf(P) = 0\\
+  P \models Q &\text{iff}& \Nf(P) = \Nf(Q)\\
+  P \models \phi \mid \psi &\text{iff}&
+     \exists P_1,P_2.\ P \scong P_1 \mid P_2,\ P_1 \models \phi,\ P_2 \models \psi\\
+  P \models \phi \guar_\eta \psi &\text{iff}&
+     \forall R \text{ closed}, \nof(R) \subseteq \sem{\eta}.\
+     R \models \phi \Rightarrow P \mid R \models \psi\\
+  P \models \#\bowtie k &\text{iff}& |\comps(\Nf(P))| \bowtie k\\[3pt]
+  P \models x : \eta &\text{iff}& x \models \eta\\
+  P \models {*}\eta &\text{iff}& \exists x.\ P \scong {*}x \text{ and } x \models \eta\\[3pt]
+  P \models \frev\ a.\,\phi &\text{iff}&
+     \exists b, P'.\ P \scong \fnew\ b\ \fin\ P' \text{ and } P'\{a/b\} \models \phi\\
+  P \models \fhide\ a.\,\phi &\text{iff}& (\fnew\ a\ \fin\ P) \models \phi\\
+  P \models \ffree(a) &\text{iff}& a \in \nof(\Nf(P)) \text{ and } a \text{ unforgeable}\\
+  P \models \fresh\, u \notin \eta.\,\phi &\text{iff}&
+     P \models \phi\{x/u\} \text{ for some, equivalently every, } x\\
+   && \text{with } x \notin \nof(\Nf(P)) \text{ and } x \not\models \eta\\[3pt]
+  P \models \exists u{:}\eta.\,\phi &\text{iff}&
+     \exists x.\ x \models \eta \text{ and } P \models \phi\{x/u\}\\
+  P \models \forall u{:}\eta.\,\phi &\text{iff}&
+     \forall x.\ x \models \eta \Rightarrow P \models \phi\{x/u\}\\[3pt]
+  P \models \Diamond\phi &\text{iff}&
+     \exists P'.\ P \longrightarrow^{*} P' \text{ and } P' \models \phi\\
+  P \models \Box\phi &\text{iff}&
+     \forall P'.\ P \longrightarrow^{*} P' \Rightarrow P' \models \phi
+\end{array}
+\]
+
+The reflective clause $P \models Q$ subsumes nothing and is subsumed by nothing:
+it is the process nominal, and it is what makes $@Q$ readable as a singleton
+namespace.
+
+\begin{remark}[Equivariance must be re-proved]\label{rem:equivariance}
+The ``some iff every'' in the freshness clause is a proof obligation requiring
+$\phi$ to be equivariant in the fresh name. Draft 0.1 discharges it by observing
+that no connective can inspect a name except through $\eta$. That argument no
+longer holds on its face: a modality now carries a label, a label carries a
+guard, and a guard reaches names through $y_i : \eta$. It still holds --- the
+guard's exposure is through $\eta$ after all, and $\alpha$-renaming inside guards
+is admitted by \S\ref{sec:cong} --- but it has stopped being free, and it should be
+proved rather than inherited.
+\end{remark}
+
+%==============================================================================
+\section{The four modalities}\label{sec:four}
+
+A context label carries two quantifiers, because two parties choose. The
+environment chooses the instance; the system chooses the reaction.
+
+\begin{definition}[The modalities]\label{def:modal}
+\[
+\begin{array}{lcl}
+  P \models \may{K}\phi &\text{iff}&
+    \exists \hat K \in \Inst(K).\ \exists P'.\
+    P \mid \hat K \longrightarrow_K P' \text{ and } P' \models \phi\\[3pt]
+  P \models \mst{K}\phi &\text{iff}&
+    \forall \hat K \in \Inst(K).\ \forall P'.\
+    P \mid \hat K \longrightarrow_K P' \Rightarrow P' \models \phi\\[3pt]
+  P \models \gua{K}\phi &\text{iff}&
+    \exists \hat K \in \Inst(K).\ \forall P'.\
+    P \mid \hat K \longrightarrow_K P' \Rightarrow P' \models \phi\\[3pt]
+  P \models \rcp{K}\phi &\text{iff}&
+    \forall \hat K \in \Inst(K).\ \exists P'.\
+    P \mid \hat K \longrightarrow_K P' \text{ and } P' \models \phi
+\end{array}
+\]
+\end{definition}
+
+\begin{convention}[Reading the brackets]\label{conv:brackets}
+The left bracket carries the environment quantifier and the right bracket the
+system quantifier; angle is existential and square is universal. So $\may{K}$ is
+$\exists\exists$, $\mst{K}$ is $\forall\forall$, $\gua{K}$ is
+$\exists\forall$ and $\rcp{K}$ is $\forall\exists$.
+\end{convention}
+
+\begin{proposition}[Duality]\label{prop:dual}
+$\neg\may{K}\neg\phi \equiv \mst{K}\phi$ and
+$\neg\rcp{K}\neg\phi \equiv \gua{K}\phi$.
+\end{proposition}
+
+\begin{proof}
+De Morgan on both quantifiers, using that
+$\neg(A \wedge B) \equiv (A \Rightarrow \neg B)$ under the reaction predicate $A$.
+\end{proof}
+
+\begin{decision}[Primitives]\label{dec:prims}
+$\may{K}$ and $\rcp{K}$ are primitive; $\mst{K}$ and $\gua{K}$ are their
+negation duals.
+\end{decision}
+
+\begin{remark}[Vacuity]\label{rem:vacuity}
+$\gua{K}\phi$ as defined holds vacuously at a context that cannot react at all,
+which is what makes Proposition~\ref{prop:dual} exact. The non-vacuous reading is
+$\gua{K}\phi \wedge \may{K}\top$ and should be a derived form rather than the
+primitive, so that negation stays swap-and-complement.
+\end{remark}
+
+\begin{remark}[Why four, and why it is not four in draft 0.1]\label{rem:whyfour}
+Draft 0.1's labels are actions of a labelled transition system. An action carries
+only the system quantifier --- the environment is not represented in the label at
+all --- so $\may{\cdot}$ and $\mst{\cdot}$ exhaust the possibilities and the
+design's three primitives plus duals is complete for it. A context label
+represents the environment explicitly, so the modality set doubles.
+
+The gain is not symmetry for its own sake. $\rcp{K}\phi$ is \emph{receptivity}:
+every context of this shape reacts. ``Every message on a subject in this
+namespace is received'' is the shape a firewall or admission-control property
+actually has, and it is not expressible from the may/must pair, because
+may/must quantify over the same player. Applications keep asking for it; this is
+where it comes from.
+\end{remark}
+
+\begin{remark}[Quantifier order]\label{rem:order}
+The environment quantifier is outermost in all four. A context is a fixed term
+chosen before it reacts, and $\exists\hat K \forall P'$ and
+$\forall P' \exists \hat K$ do not agree. Written the other way round,
+receptivity would say something much weaker and almost certainly not what is
+wanted.
+\end{remark}
+
+\begin{remark}[The two players]\label{rem:game}
+Environment and system are two players and the four modalities are the four
+coalitions: $\may{K}$ is the grand coalition, $\mst{K}$ the empty one, and the
+mixed readings the two singletons. The modality set is therefore game-shaped
+before any game logic is put in the clause. Stage three, which admits coalition
+logic as a clause language, will be naming players the label structure has
+already separated rather than introducing them.
+\end{remark}
+
+%==============================================================================
+\section{Where the substitution comes from}\label{sec:sigma}
+
+Every modality that mentions a receipt needs a substitution $\sigma$ closing the
+pattern variables. The implementation's central question is where it comes from,
+and the answer is determined by the top connective of the formula being checked.
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Top connective & source of $\sigma$ & guard is & branching\\
+\midrule
+output label $\eta!(\psi)$ & the label & solved & infinite \emph{a priori}\\
+input label $\ffor(\cdots)\phi$ & the observed term & evaluated & finite\\
+propositional & no binder introduced & untouched & ---\\
+$\may{0}$, $\Diamond$, $\Box$, fixpoints & the observed term & evaluated & finite\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{The output label: $\sigma$ is symbolic}
+
+The context supplies the message, so the observed term must supply the receptor.
+Suppose $P \scong \ffor(\vec y \leftarrow \vec x\ \fwhere\ c)R \mid P_0$. Unfolding
+$\may{\eta!(\psi)}\phi$ against Definitions~\ref{def:inst},~\ref{def:react}
+and~\ref{def:comm} gives the constraint on the witness as
+\begin{equation}\label{eq:solve}
+  x \models \eta \quad\wedge\quad Q \models \psi \quad\wedge\quad c\{@Q/\vec y\},
+\end{equation}
+the label's payload specification and the term's own guard, conjoined as
+symmetric participants. Neither is privileged; one arrives from the observer and
+one from the observed, and the solver sees a single store.
+
+\begin{proposition}[Most generality, in this fragment]\label{prop:mgu}
+With patterns restricted to variables, the minimum constraint on $\sigma$
+contributed by an output label with payload specification $\psi$ is
+$\bigwedge_i y_i : @\psi_i$, and it is most general.
+\end{proposition}
+
+\begin{proof}
+A variable pattern imposes no shape, so the only constraint the label can
+contribute is membership of the payload's quotation in $@\psi_i$, which is by
+definition the weakest condition implying $Q_i \models \psi_i$.
+\end{proof}
+
+Satisfiability of \eqref{eq:solve} is finite satisfiability in draft 0.1's sense,
+so the environment quantifier is bounded by $\wit(@\psi,\beta)$ when $\psi$ is a
+finite-model formula and returns unknown otherwise. Nothing new is needed.
+
+\begin{remark}[What structured patterns cost]\label{rem:match}
+Proposition~\ref{prop:mgu} is a theorem only because patterns are variables. Once
+\textsf{match} lands, forming the minimum constraint is anti-unification of a
+term shape against a spatial formula, and $\psi = \psi_1 \vee \psi_2$ already
+yields two incomparable solutions with no most general one. Either patterns stay
+linear variables, or the output-label case returns a \emph{set} of constraints.
+This is a constraint on how \textsf{match} is added and it is cheaper to record
+now than to discover later; see Open item~\ref{op:match}.
+\end{remark}
+
+\subsection{The input label: $\sigma$ is read off the term}
+
+The context supplies the receptor, so the observed term must supply the messages,
+and every candidate decomposition of $P$ gives a $\sigma$. Unfolding
+$\may{\ffor(\vec y \leftarrow \vec\eta\ \fwhere\ \psi)\phi}\rho$:
+\[
+\begin{array}{l}
+  \exists \vec x \models \vec\eta.\
+  \exists Q \text{ with } \fv(Q) \subseteq \vec y.\
+  \exists \vec S, P_0.\\[3pt]
+  \qquad P \scong x_1!(S_1) \mid \cdots \mid x_m!(S_m) \mid P_0,
+    \qquad \sigma = \{@\vec S/\vec y\},\\[3pt]
+  \qquad \models \psi\sigma,
+  \qquad Q\sigma \models \phi\sigma,
+  \qquad P_0 \mid Q\sigma \models \rho .
+\end{array}
+\]
+Three conditions, of which only the second is a guard: candidacy, the guard, and
+the continuation specification. Note that $Q$ and $\phi$ are \emph{both} open in
+$\vec y$ and are closed together by $\sigma$; writing $Q \models \phi$ does not
+typecheck, and the idiom draft 0.1 spells $u : b \wedge \phi$ lives in $\phi$
+here rather than needing a slot in $\rho$.
+
+\begin{proposition}[Joins are native, and the branching is finite]\label{prop:join}
+The decomposition in the input clause is an injective assignment of the label's
+$m$ patterns to messages resting in $P$ --- that is, a candidate in the sense of
+Definition~\ref{def:cand}. There are at most $|\comps(\Nf(P))|^{\,m}$ of them.
+\end{proposition}
+
+So the input label observes joined receipts with no $k$-ary modality, which
+closes draft 0.1's TBC-5; and it is finitely branching, so it needs no witness
+machinery and no finite-satisfiability side condition. The guard is
+\emph{evaluated}, not solved.
+
+\begin{remark}[The polarity asymmetry is the whole content]\label{rem:asym}
+The guard slot is symbolic under one modality and evaluated under the other. The
+expensive case is the output label, which is the one that does \emph{not} see
+joins; the cheap case is the input label, which does. Since the graded programme
+is about joins --- contention sets, matchings, the per-candidate rule --- the
+modality that stage two cares about is the decidable one. The two label formers
+also differ in arity, one formula slot against two, and that is inherited
+directly from asynchrony: a message has no continuation to specify.
+\end{remark}
+
+\subsection{The instantiation domain becomes a constraint store}
+
+Draft 0.1 computes a set $\mathcal{D}(P,\eta,\beta)$ of candidate names from four
+sources, and states as a design claim that where the pi calculus bounds the
+domain by what the process contains, rho bounds it by what the formula asks for.
+With clauses in the term language that claim collapses into an identity: the
+process contains formulae, so the two sources of bound are one source. A receipt
+whose guard is finitely satisfiable is finitely branching under input.
+\emph{Guards are the mechanism by which a program declares its own finite
+branching.}
+
+The implementation consequence is that $\mathcal{D}$ should not survive as a
+set-valued function. It becomes a constraint store, the guard is one more
+conjunct in it, and --- this is the part that gets discovered late --- the
+formula's own $\exists u{:}\eta$ binders share the store with the receipt's
+pattern variables, because
+$\exists u{:}@P.\ \may{x!({*}u)}\top$ is an output-label constraint routed
+through a propositional connective.
+
+%==============================================================================
+\section{Guard fragments, and when satisfaction is well defined}\label{sec:fragments}
+
+\begin{definition}[N-guards]\label{def:nguard}
+\[
+  \psi \;::=\; \top \ \mid\ \bot \ \mid\ \neg\psi \ \mid\ \psi \wedge \psi
+        \ \mid\ \psi \vee \psi \ \mid\ y : \eta .
+\]
+\end{definition}
+
+$P \models y : \eta$ iff $y \models \eta$, so an N-guard consults no transition
+and its value at $\sigma$ does not depend on the term it is evaluated in. This is
+the \emph{frame-independent} fragment; Definition~\ref{def:wflabel} requires it in
+labels. It is not weak: $y : @\phi$ says that the received payload satisfies
+$\phi$, for arbitrary $\phi$, which is everything a payload specification needs.
+
+\begin{definition}[P-guards]\label{def:pguard}
+A P-guard is any process formula of Definition~\ref{def:grammar}, open in
+$\vec y$. Terms may carry them.
+\end{definition}
+
+\begin{proposition}[Satisfaction is not inductive on P-guards]\label{prop:noind}
+There is a term whose guard's value at a candidate is determined by the existence
+of the very transition the guard gates.
+\end{proposition}
+
+\begin{proof}
+Take $\ffor(y \leftarrow x\ \fwhere\ \may{0}\top)P \mid x!(Q)$. The redex's only
+available step is the one \textsc{(comm)} gates on the guard, so the guard's
+value $v$ satisfies $v \Leftrightarrow v$; both truth values are fixed points.
+With $\fwhere\ \neg\may{0}\top$ there is none.
+\end{proof}
+
+The second example is the interesting one: ``fire only if nothing else can
+move'' is a priority discipline, and it is exactly the reading under which
+adding a transition removes a transition. So the operator whose fixed point is
+wanted is not monotone in the truth order, and Knaster--Tarski does not apply.
+
+\begin{decision}[Satisfaction is a least fixed point in the information
+order]\label{dec:fitting}
+Order the intervals $\langle m,M\rangle$ with $m \le M$ by information, with
+$\langle 0,1\rangle$ at the bottom and $\langle 0,0\rangle$, $\langle 1,1\rangle$
+above it. Every clause of \S\ref{sec:logic} and \S\ref{sec:four} is monotone in
+that order, negation included, since swap-and-complement fixes
+$\langle 0,1\rangle$. Take the least fixed point, reached by iteration from
+all-unknown.
+\end{decision}
+
+Grounded guards reach a definite value; ungrounded ones sit stably at unknown.
+Draft 0.1 adopted the interval pair to keep negation correct under fixpoint
+alternation, having found that a single three-valued Kleene value gets a least
+fixed point under negation under a greatest fixed point wrong. The same carrier
+now makes the semantics well defined rather than merely approximate. That is the
+one place in this note where a device introduced for bounded evaluation turns out
+to be load-bearing for the definition itself.
+
+\begin{definition}[Stratification]\label{def:strat}
+Assign strata: an N-guard has stratum $0$; a guard has stratum $k+1$ when its
+modalities are interpreted over the transition relation in which receipts of
+stratum $\ge k+1$ are inert. A term is stratified when every guard in it has a
+stratum.
+\end{definition}
+
+\begin{proposition}[Stratified implies grounded]\label{prop:strat}
+On a stratified term the iteration of Decision~\ref{dec:fitting} reaches a
+definite value at every guard.
+\end{proposition}
+
+Stratification is a checkable sufficient condition, not a restriction on the
+semantics, and it is therefore \emph{not} a budget component: an unstratified
+guard does not exhaust a budget, it converges to unknown. This is the division
+that keeps the note honest --- syntax certifies, semantics decides.
+
+%==============================================================================
+\section{Derived forms}\label{sec:derived}
+
+\begin{remark}[Polarity inverts; read this before the table]\label{rem:polarity}
+Under context labels an \emph{output} label observes the term's \emph{input}
+capability, and an input label observes its outputs. Anyone reading
+$\may{x!(\psi)}$ as ``$P$ outputs'' will be wrong every time. The derived forms
+below are therefore named for what they observe of $P$, not for the shape of the
+label.
+\end{remark}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Source connective & Here & \\
+\midrule
+$\may{\tau}\phi$ & $\may{0}\phi$ & (E1)\\
+$\may{\eta ? u}\phi$ & $\exists u{:}\topn.\ \may{\eta!({*}u)}\phi$ & (E2)\\
+$\may{\eta ! \eta'}\phi$ & $\may{\ffor(u \leftarrow \eta\ \fwhere\ u : \eta')0}\phi$ & (E3)\\
+$\mathit{MayOutN}(a,\phi)$ & $\may{\ffor(u \leftarrow a)0}\phi$ & (E4)\\
+$\mathit{MayInpN}(a,\phi)$ & $\exists u{:}\topn.\ \may{a!({*}u)}\phi$ & (E5)\\
+$\mathit{MayOut}(\phi)$ & $\may{\ffor(u \leftarrow \topn)0}\phi$ & (E6)\\
+$\mathit{MayInp}(\phi)$ & $\exists u{:}\topn.\ \may{\topn!({*}u)}\phi$ & (E7)\\
+$\mathit{MayLab}(a!\langle b\rangle,\phi)$ & $\may{\ffor(u \leftarrow a\ \fwhere\ u : b)0}\phi$ & (E8)\\
+$\mathit{MayLab}(a?\langle b\rangle,\phi)$ & $\may{a!({*}b)}\phi$ & (E9)\\
+$\mathit{May}(\phi)$ & $\mathit{MayOut}(\phi) \vee \mathit{MayInp}(\phi) \vee \may{0}\phi$ & (E10)\\
+$\mathit{Elevation}(\eta,\phi)$ & $\may{\ffor(u \leftarrow \eta\ \fwhere\ u : @\phi)0}0$ & (E11)\\
+$\mathit{Activity}(\eta ? a,\phi)$ & $\may{\eta!({*}a)}\phi$ & (E12)\\
+\midrule
+$\Diamond\phi$ & $\minfix X().\ \phi \vee \may{0}X$ & (E13)\\
+$\Box\phi$ & $\maxfix X().\ \phi \wedge \mst{0}X$ & (E14)\\
+\midrule
+receptivity on $\eta$ & $\rcp{\eta!(\top)}\top$ & (N1)\\
+guaranteed test & $\gua{\eta!(\psi)}\phi \wedge \may{\eta!(\psi)}\top$ & (N2)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The $\mathit{All}$ duals are obtained by replacing $\may{\cdot}$ with
+$\mst{\cdot}$ and $\vee$ with $\wedge$ throughout.
+
+Two entries deserve comment. (E11): the input context consumes the message and
+the residue is required to be $0$, which pins $P$ to a single message on $\eta$
+carrying a $\phi$-process --- the same content draft 0.1 gets from
+$\may{\eta ! @\phi}0$, obtained here by consuming rather than by observing. (E2):
+the payload is quantified outside the modality rather than bound by it, using
+the process nominal ${*}u$, so no label former needs a binder of its own and the
+label language stays exactly the term grammar.
+
+(N1) and (N2) are the two forms that are new, and they are the reason the
+modality set had to grow.
+
+%==============================================================================
+\section{Bounded evaluation}\label{sec:bounded}
+
+The budget is draft 0.1's, unchanged:
+$\beta = (\mathit{steps}, \mathit{depth}, \mathit{size}, \mathit{qdepth},
+\mathit{perms})$. No component is added. Guard evaluation spends $\mathit{steps}$
+by Decision~\ref{dec:charge}; guard groundedness is certified by
+Definition~\ref{def:strat} and not budgeted.
+
+The judgement is $P \models_\beta \phi \Rightarrow \langle m, M \rangle$, read as:
+$m = 1$ implies $P \models \phi$, $M = 0$ implies $P \not\models \phi$, and
+$m < M$ is unknown at this budget. Propositional and fixpoint rules are draft
+0.1's.
+
+For the modalities the two quantifiers are approximated separately, and this is
+the one place where implementations will be tempted to collapse them:
+\[
+\begin{array}{ll}
+  \text{environment } \exists,\ \text{system } \exists\ (\may{K}):
+    & m = \max,\quad M = 1 \text{ if either enumeration was cut short}\\
+  \text{environment } \forall,\ \text{system } \forall\ (\mst{K}):
+    & M = \min,\quad m = 0 \text{ if either enumeration was cut short}\\
+  \gua{K}, \rcp{K}: & \text{one of each, by the bracket}
+\end{array}
+\]
+
+They have different cost profiles and different failure modes. The environment
+quantifier over $\Inst(\eta!(\psi))$ is the expensive one --- it needs
+$\wit(@\psi,\beta)$ and is unbounded when $\psi$ is not a finite-model formula.
+The system quantifier is bounded by $|\comps(\Nf(P))|$ and by the reaction
+condition. Treating $\may{K}$ as a single enumeration hides that, and makes a
+cut-short in the cheap quantifier indistinguishable from one in the expensive
+quantifier when reporting why an answer is unknown.
+
+\paragraph{Exactness.} If every quantifier and guarantee is typed by a finitely
+satisfiable namespace, every output label's payload specification is a
+finite-model formula, every guard is stratified, every fixpoint converges within
+$\mathit{depth}$, and no enumeration is cut short, then $m = M$.
+
+%==============================================================================
+\section{Conformance obligations}\label{sec:obligations}
+
+These are the specification's teeth. Draft 0.1's C1--C5 transfer with guards
+added to the generators; the rest are new or rewritten.
+
+\begin{obligation}[Canonicalisation is sound, guards included]\label{ob:sound}
+For random $P$, $\Nf(P) \scong P$, with each rewrite an instance of a congruence
+axiom, and with the generator producing terms whose guards contain quotes and
+restricted names.
+\end{obligation}
+
+\begin{obligation}[Canonicalisation is stable]\label{ob:stable}
+Metamorphic: perturb $P$ by congruence-preserving rewrites --- commuting a
+composition, $\alpha$-renaming a binder \emph{including inside a guard},
+inserting ${*}@Q$, splitting or merging a restriction --- and assert $\Nf$ is
+unchanged.
+\end{obligation}
+
+\begin{obligation}[Scope minimisation respects guard occurrences]\label{ob:scope}
+$\fnew\ a\ \fin\ (\ffor(y \leftarrow x\ \fwhere\ y : a)P \mid R)$ must not have
+the restriction pushed inside $R$ or dropped. Pin the witness as a regression
+test; this is \S\ref{sec:cong}'s N3 delta and the naive occurrence function gets
+it wrong.
+\end{obligation}
+
+\begin{obligation}[The reaction condition bites]\label{ob:react}
+For $P$ with a $\tau$ on a subject in namespace $\eta_0$, and a label $K$ over a
+namespace disjoint from $\eta_0$, $P \models \may{K}\top$ must be false. Without
+Definition~\ref{def:react} it is true, and every other test in this suite still
+passes.
+\end{obligation}
+
+\begin{obligation}[Derived forms]\label{ob:derived}
+E1--E14 as property tests against directly implemented primitives. Run during
+bring-up, then delete the direct implementations. If any fails, \S\ref{sec:derived}
+is wrong and must be repaired before the checker is finished.
+\end{obligation}
+
+\begin{obligation}[Duality]\label{ob:dual}
+$\neg\may{K}\neg\phi = \mst{K}\phi$ and $\neg\rcp{K}\neg\phi = \gua{K}\phi$ as
+\emph{intervals}, at every budget including budgets too small. Equality of the
+unbounded answers is not enough; the approximation must be on the same side.
+\end{obligation}
+
+\begin{obligation}[Interpreter and checker agree]\label{ob:agree}
+A receipt fires in the interpreter exactly when the checker's guard evaluation
+returns $m = 1$. Unknown must not fire. This is Decision~\ref{dec:charge} and it
+is what makes guards safe for consensus.
+\end{obligation}
+
+\begin{obligation}[Budget monotonicity]\label{ob:mono}
+$\beta \le \beta'$ componentwise implies
+$m_\beta \le m_{\beta'} \le M_{\beta'} \le M_\beta$.
+\end{obligation}
+
+\begin{obligation}[Negation under alternation]\label{ob:alt}
+A hand-built suite with $\minfix$ under $\neg$ under $\maxfix$, at a budget
+deliberately too small, asserting the interval is on the correct side.
+\end{obligation}
+
+\begin{obligation}[Groundedness]\label{ob:ground}
+Stratified guards converge; the two terms of Proposition~\ref{prop:noind} return
+unknown at every budget, and do not diverge.
+\end{obligation}
+
+\begin{obligation}[Composition closure]\label{ob:closure}
+$P \longrightarrow P'$ implies $P \mid R \longrightarrow P' \mid R$ for random
+$R$. Proposition~\ref{prop:closure} makes this free; it fails immediately if an
+implementation gives the guard an ambient frame, which is the tempting
+optimisation once guards start reading resting data.
+\end{obligation}
+
+\begin{obligation}[Conservativity over draft 0.1]\label{ob:conserv}
+On guard-free terms and formulae built only from E1--E14, agreement with the
+draft 0.1 checker. This is the obligation that says the new logic did not
+silently change the old one.
+\end{obligation}
+
+%==============================================================================
+\section{Open items}\label{sec:open}
+
+\begin{openitem}[Intensional guard equality]\label{op:intensional}
+Decision~\ref{dec:intensional} compares guards syntactically. Draft 0.1 asks the
+same question about $\nequiv$ --- structural congruence of quoted processes, or
+bisimilarity of them --- and calls it the highest-leverage open question in that
+document. The two should be settled together, since answering one extensionally
+and the other intensionally would be hard to defend.
+\end{openitem}
+
+\begin{openitem}[Plasticity is not inherited]\label{op:plasticity}
+Decision~\ref{dec:frame} buys Proposition~\ref{prop:closure} at the cost of the
+graded papers' plasticity property. The substitute --- a guard reading data on
+channels it names, from inside the redex --- has not been checked against the
+uses plasticity is put to there. If it is insufficient, the ambient frame is the
+alternative and composition closure is its price.
+\end{openitem}
+
+\begin{openitem}[Structured patterns]\label{op:match}
+Remark~\ref{rem:match}. Either patterns stay linear variables, or the
+output-label case returns a set of constraints. Decide before \textsf{match} is
+added, not after.
+\end{openitem}
+
+\begin{openitem}[Finite satisfiability: condition or discovery]\label{op:finsat}
+This note has the checker discover that a guard or payload specification is not
+finitely satisfiable and degrade to unknown. The alternative is a well-formedness
+condition refusing such terms outright, which would make the checker total on
+well-formed input at the cost of refusing programs that run.
+\end{openitem}
+
+\begin{openitem}[Are these the right primitives]\label{op:prims}
+Decision~\ref{dec:prims} takes $\may{K}$ and $\rcp{K}$. Taking $\may{K}$ and
+$\gua{K}$ instead would make the tester primitive and receptivity derived. The
+choice affects which one the checker implements directly and therefore which one
+has the better cost profile.
+\end{openitem}
+
+\begin{openitem}[Restriction in labels]\label{op:new}
+Definition~\ref{def:label} has no $\fnew$ former, so no context can supply a
+fresh unforgeable name to the term it observes. That is a real observation ---
+``$P$ behaves uniformly in a capability it has never seen'' --- and it is the
+label-language counterpart of draft 0.1's freshness quantifier. Adding it
+requires deciding what the reaction condition means for a name the context
+minted.
+\end{openitem}
+
+\begin{openitem}[Persistent receipts in labels]\label{op:persist}
+Definition~\ref{def:label} admits only $\leftarrow$ in an input context. A
+persistent context would react repeatedly, which the single-step reaction
+condition does not describe.
+\end{openitem}
+
+\begin{openitem}[What becomes of the guarantee]\label{op:guar}
+$\phi \guar_\eta \psi$ survives from draft 0.1, but $\mst{\eta!(\psi)}\phi$ is a
+guarantee against single-message environments with a reaction requirement, and
+the composite label form generalises it further. Whether the guarantee should be
+kept as a primitive, redefined as a label modality over composite contexts, or
+retained as the unbounded-environment case is not settled here.
+\end{openitem}
+
+\begin{openitem}[Group separators]\label{op:groups}
+Draft 0.1's TBC-1 is untouched: the reading that \texttt{;} separates
+alternatives makes a receipt a guarded choice, which interacts with both the
+candidate definition and the guard, since alternatives would want a guard each.
+\end{openitem}
+
+%==============================================================================
+\section{What stages two and three need from this one}\label{sec:stages}
+
+Stage two grades the clause; stage three admits other logics into it. Three
+parameters should be left open now so that both are instantiations.
+
+\paragraph{The value algebra.} Guard evaluation should return a value in a
+resolution algebra $\V$, with this stage fixing $\V$ to be the interval lattice
+over $\Bool$. That lattice is already a bounded distributive lattice, so the
+semiring interface is honest from the start rather than retrofitted, and
+Decision~\ref{dec:charge}'s ``fires when definitely true'' becomes ``fires when
+the value is not $0$'', which is the graded papers' condition.
+
+\paragraph{The clause logic interface.} Satisfaction, normal form, witness
+extraction, stratum, and cost should be an interface that a clause logic
+implements, not five functions written against this note's grammar. Coalition
+logic, linear logic and probabilistic logic then instantiate it.
+
+\paragraph{One warning to design around now.} A linear clause wants evaluation to
+\emph{consume} what it inspects. That breaks the purity invariant the graded
+papers rely on --- evaluating a clause on a candidate that does not fire costs
+budget and changes nothing else --- which is what lets a learner compare its
+options without altering them. Purity should therefore be a property an instance
+\emph{declares}, not an assumption the framework makes, or stage three will have
+to break the framework to accommodate its most interesting case.
+
+\paragraph{And one thing already done.} Remark~\ref{rem:game} observes that the
+four modalities are the four coalitions of the environment/system game. Coalition
+logic in the clause will be naming players that the label structure has already
+separated, which is a considerably better position to start from than introducing
+a game structure alongside an unrelated modality set.
+
+\end{document}
