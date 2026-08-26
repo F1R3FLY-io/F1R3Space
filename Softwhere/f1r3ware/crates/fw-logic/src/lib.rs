@@ -93,8 +93,8 @@ pub fn is_stratified(a: &Arena, t: TermId) -> bool {
 fn comp_stratified(a: &Arena, c: &Comp) -> bool {
     match c {
         Comp::Send { subj, payload } => name_stratified(a, subj) && is_stratified(a, *payload),
-        Comp::Recv { subjs, guard, body, .. } => {
-            subjs.iter().all(|n| name_stratified(a, n))
+        Comp::Recv { binds, guard, body, .. } => {
+            binds.iter().all(|b| name_stratified(a, &b.subj))
                 && stratum(a, *guard).is_some()
                 && is_stratified(a, *body)
         }

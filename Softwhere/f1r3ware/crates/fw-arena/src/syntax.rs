@@ -52,6 +52,34 @@ impl Arrow {
     }
 }
 
+/// One pattern's binding in a receipt: the subject it listens on, and
+/// whether firing **consumes** the datum or merely **peeks** at it.
+///
+/// Decision G3 takes `peek` (`<<-`) into scope, reversing Q6. Peek is the
+/// plasticity operator: under `dec:frame` it is the only way a guard can
+/// read a belief resting on a channel without consuming it, which is what
+/// restores the graded papers' `rem:plastic` inside the redex discipline.
+/// `prop:closure` survives unchanged, since the peeked datum joins the
+/// redex and the redex is still a sub-multiset of the components.
+///
+/// Peek is a property of the **datum**; persistence is a property of the
+/// **receipt** ([`Arrow`]). `rem:linear` says the two are independent, and
+/// they are kept independent here.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Bind {
+    pub subj: Name,
+    pub peek: bool,
+}
+
+impl Bind {
+    pub fn consume(subj: Name) -> Bind {
+        Bind { subj, peek: false }
+    }
+    pub fn peek(subj: Name) -> Bind {
+        Bind { subj, peek: true }
+    }
+}
+
 /// A component of a term. A term is a multiset of these (N2).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Comp {
@@ -63,7 +91,7 @@ pub enum Comp {
     /// `body` — Definition 3.2, the note's only new binding structure.
     Recv {
         arrow: Arrow,
-        subjs: Vec<Name>,
+        binds: Vec<Bind>,
         guard: FormId,
         body: TermId,
     },

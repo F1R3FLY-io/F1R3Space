@@ -31,8 +31,12 @@ pub struct Candidate {
     /// Index of the receipt component in the (revealed) term.
     pub recv: usize,
     /// Indices of the message components, one per pattern, in pattern order.
-    /// Injective by construction.
+    /// Injective by construction. Injectivity is unaffected by peek: what
+    /// peek drops is the *removal*, not the assignment.
     pub data: Vec<usize>,
+    /// Parallel to `data`: whether that pattern peeks rather than consumes.
+    /// Decision G3.
+    pub peeked: Vec<bool>,
     /// The induced substitution `σ = {@S1/y1, …, @Sm/ym}`.
     pub args: Vec<Name>,
     /// Whether the receipt is linear. Persistent receipts do not conflict
@@ -40,6 +44,20 @@ pub struct Candidate {
     /// independent, and the v6 review corrects the conflict definition
     /// accordingly.
     pub linear: bool,
+}
+
+impl Candidate {
+    /// The data this candidate **removes** when it fires. Peeked data are
+    /// read and left in place, which is what restores `rem:plastic` under
+    /// the redex frame.
+    pub fn consumed(&self) -> Vec<usize> {
+        self.data
+            .iter()
+            .zip(self.peeked.iter())
+            .filter(|(_, p)| !**p)
+            .map(|(d, _)| *d)
+            .collect()
+    }
 }
 
 /// Enumerate every candidate in a term.
@@ -51,14 +69,15 @@ pub fn candidates(a: &Arena, t: TermId) -> Vec<Candidate> {
     let comps = a.comps(t);
     let mut out = Vec::new();
     for (ri, rc) in comps.iter().enumerate() {
-        let (arrow, subjs) = match rc {
-            Comp::Recv { arrow, subjs, .. } => (*arrow, subjs.clone()),
+        let (arrow, binds) = match rc {
+            Comp::Recv { arrow, binds, .. } => (*arrow, binds.clone()),
             _ => continue,
         };
         // Per pattern, the messages whose subject is name-equivalent.
-        let groups: Vec<Vec<usize>> = subjs
+        let groups: Vec<Vec<usize>> = binds
             .iter()
-            .map(|x| {
+            .map(|b| {
+                let x = &b.subj;
                 comps
                     .iter()
                     .enumerate()
@@ -82,6 +101,7 @@ pub fn candidates(a: &Arena, t: TermId) -> Vec<Candidate> {
             out.push(Candidate {
                 recv: ri,
                 data: pick.to_vec(),
+                peeked: binds.iter().map(|b| b.peek).collect(),
                 args,
                 linear: arrow.is_linear(),
             });
@@ -144,10 +164,25 @@ fn enumerate_injective(
 /// sense — two events that cannot both occur — which is the *good* case,
 /// the one the Born rule resolves. It is not the erasure case.
 pub fn conflicts(x: &Candidate, y: &Candidate) -> bool {
-    if x.recv == y.recv && x.linear {
+    if x.recv == y.recv && x.linear && y.linear {
         return true;
     }
     x.data.iter().any(|d| y.data.contains(d))
+}
+
+/// Whether two candidates may appear in **one matching**.
+///
+/// Decision G3's asymmetry lives here and only here. Two peeks of a datum do
+/// not exclude one another; a peek and a consume do, in one direction; two
+/// consumes do. [`conflicts`] stays symmetric so that
+/// [`conflict_components`]' union-find is unchanged — over-merging is safe
+/// there, because a component is a unit of contention and not a claim of
+/// exclusion.
+pub fn compatible(x: &Candidate, y: &Candidate) -> bool {
+    if x.recv == y.recv && x.linear && y.linear {
+        return false;
+    }
+    !x.consumed().iter().any(|d| y.consumed().contains(d))
 }
 
 /// Partition candidates into conflict components. Components are
@@ -205,9 +240,12 @@ pub fn maximal_matchings(cands: &[Candidate], component: &[usize]) -> Vec<Vec<us
         out: &mut Vec<Vec<usize>>,
     ) {
         if i == comp.len() {
-            // Maximal: nothing outside `cur` could be added.
+            // Maximal: nothing outside `cur` could be added. The test is
+            // `compatible`, not `conflicts` — a component over-merges on
+            // datum sharing, and a maximal matching may hold many peeks of
+            // one datum alongside at most one consume of it.
             let maximal = comp.iter().all(|&c| {
-                cur.contains(&c) || cur.iter().any(|&s| conflicts(&cands[s], &cands[c]))
+                cur.contains(&c) || cur.iter().any(|&s| !compatible(&cands[s], &cands[c]))
             });
             if maximal && !cur.is_empty() {
                 out.push(cur.clone());
@@ -215,7 +253,7 @@ pub fn maximal_matchings(cands: &[Candidate], component: &[usize]) -> Vec<Vec<us
             return;
         }
         let c = comp[i];
-        if cur.iter().all(|&s| !conflicts(&cands[s], &cands[c])) {
+        if cur.iter().all(|&s| compatible(&cands[s], &cands[c])) {
             cur.push(c);
             rec(cands, comp, i + 1, cur, out);
             cur.pop();
@@ -262,10 +300,11 @@ pub fn fire(a: &mut Arena, t: TermId, c: &Candidate) -> TermId {
         Comp::Recv { arrow, body, .. } => (*arrow, *body),
         _ => unreachable!(),
     };
+    let consumed = c.consumed();
     let mut rest: Vec<Comp> = Vec::new();
     for (i, comp) in comps.iter().enumerate() {
-        if c.data.contains(&i) {
-            continue; // the datum is consumed
+        if consumed.contains(&i) {
+            continue; // the datum is consumed; a peeked one is not
         }
         if i == c.recv && arrow.is_linear() {
             continue; // the linear receipt is consumed

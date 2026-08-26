@@ -12,4 +12,4 @@ pub mod walk;
 
 pub use arena::{Arena, Budget, FormData, NsData, TermData};
 pub use verdict::Verdict;
-pub use syntax::{Arrow, Cmp, Comp, Form, FormId, Name, Ns, NsId, Score, TermId};
+pub use syntax::{Arrow, Bind, Cmp, Comp, Form, FormId, Name, Ns, NsId, Score, TermId};

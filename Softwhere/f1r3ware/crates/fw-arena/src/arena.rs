@@ -230,8 +230,8 @@ impl Arena {
     fn comp_exact(&self, c: &Comp) -> bool {
         match c {
             Comp::Send { subj, payload } => self.name_exact(subj) && self.is_exact(*payload),
-            Comp::Recv { subjs, body, .. } => {
-                subjs.iter().all(|n| self.name_exact(n)) && self.is_exact(*body)
+            Comp::Recv { binds, body, .. } => {
+                binds.iter().all(|b| self.name_exact(&b.subj)) && self.is_exact(*body)
             }
             Comp::Drop(n) => self.name_exact(n),
             Comp::New { body, .. } => self.is_exact(*body),
@@ -281,8 +281,8 @@ impl Arena {
         self.mk(vec![Comp::Drop(n)])
     }
 
-    pub fn recv(&mut self, arrow: Arrow, subjs: Vec<Name>, guard: FormId, body: TermId) -> TermId {
-        self.mk(vec![Comp::Recv { arrow, subjs, guard, body }])
+    pub fn recv(&mut self, arrow: Arrow, binds: Vec<Bind>, guard: FormId, body: TermId) -> TermId {
+        self.mk(vec![Comp::Recv { arrow, binds, guard, body }])
     }
 
     // ── scoring ────────────────────────────────────────────────────────────
@@ -309,11 +309,14 @@ impl Arena {
                 s.push(S_END);
                 s
             }
-            Comp::Recv { arrow, subjs, guard, body } => {
+            Comp::Recv { arrow, binds, guard, body } => {
                 let mut s =
-                    vec![S_RECV, if arrow.is_linear() { 0 } else { 1 }, subjs.len() as i64];
-                for n in subjs {
-                    s.extend(self.score_name(n));
+                    vec![S_RECV, if arrow.is_linear() { 0 } else { 1 }, binds.len() as i64];
+                for b in binds {
+                    // The peek flag scores before the subject, so a peek and
+                    // a consume on one channel are never congruent.
+                    s.push(if b.peek { 1 } else { 0 });
+                    s.extend(self.score_name(&b.subj));
                 }
                 s.extend(self.forms[*guard as usize].score.iter().cloned());
                 s.extend(self.terms[*body as usize].score.iter().cloned());
@@ -456,9 +459,9 @@ impl Arena {
                 self.name_free_atoms(subj, out);
                 out.extend(self.terms[*payload as usize].free_atoms.iter().cloned());
             }
-            Comp::Recv { subjs, guard, body, .. } => {
-                for n in subjs {
-                    self.name_free_atoms(n, out);
+            Comp::Recv { binds, guard, body, .. } => {
+                for b in binds {
+                    self.name_free_atoms(&b.subj, out);
                 }
                 // A name occurring only inside a guard is a real
                 // occurrence — Obligation `ob:scope`. The naive occurrence

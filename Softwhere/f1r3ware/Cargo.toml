@@ -9,6 +9,8 @@ members = [
     "crates/fw-parse",
     "crates/f1r3ware",
     "crates/fw-conform",
+    "crates/fw-grade",
+    "crates/fw-sim",
 ]
 
 [workspace.package]

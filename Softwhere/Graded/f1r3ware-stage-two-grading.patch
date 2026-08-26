@@ -1,0 +1,3412 @@
+diff --git a/Softwhere/COVERAGE.md b/Softwhere/COVERAGE.md
+index 77c90dd..a388732 100644
+--- a/Softwhere/COVERAGE.md
++++ b/Softwhere/COVERAGE.md
+@@ -70,3 +70,51 @@ binders to share a component is what exercises N6 at all. This is the
+ concrete form of the draft-0.1 README's remark that "the `k` in `k!` is tiny
+ in practice" — and it means the residual pseudo-canonical cases are narrow
+ but real, which is exactly the profile the Phase 1 spike has to measure.
++
++## Stage two — grading
++
++Implemented against `f1r3ware-dev-plan-v4.md`'s six decisions G1–G6. Two new
++crates, `fw-grade` (layer two) and `fw-sim` (layer three), plus the peek
++amendment to Phase 3.
++
++| | Obligation | Status |
++|---|---|---|
++| `ob:peek` | a peeked datum is not consumed; two peeks do not conflict; peek-and-consume orders one way | **green** — six tests in `fw-grade`, a parser/printer round trip and a one-step differential in `fw-sim` |
++| `ob:unit` | a `B`-valued clause reproduces stage one exactly | **green** — `ob_unit_a_boolean_clause_reproduces_stage_one` |
++| `ob:support` | graded support = crisp enabled set | **green** — in `fw-grade`, and against the real `fw_check::Checker` in `fw-sim`'s `ob_support_against_the_real_checker` |
++| `ob:discipline` | each backend consumes the level its discipline declares | **green** — `ob_discipline_*` |
++| `ob:complete` | per-component weights compose as the algebra declares | **green** — `born_completion_is_per_component` |
++| `ob:clock` | the state sequence is invariant under uniform λ₀; holding times scale as 1/λ₀ | **green** — worst deviation 0 at 200 steps, with a non-uniform negative control |
++| `ob:jump` | `Stochastic` and `JumpChain` agree on states, differ only in the clock | **green** — `ob_jump_*` |
++| `ob:mono` | budget monotonicity, now at `V` | **green** — `ob_mono_intervals_shrink_with_budget` |
++| `ob:dual` | — | **retired at stage two.** The graded sort has no negation, so swap-and-complement has nothing to act on. Recorded, not faked. |
++| `ob:alt` | — | crisp sort only, same reason |
++
++Not implemented: the `Born` backend (Phase G6) and the graded formula sort ψ
++(Phase G1 in the arena — `fw-sim`'s adapter currently wraps the *crisp* guard,
++which is the plan's `ExprGuard`).
++
++### Three findings from building it
++
++**1. The plan's discipline table had `JumpChain` wrong.** It gave it
++per-component normalisation. The embedded jump chain of a CTMC normalises
++**globally** — `P(i→j) = q_ij/a₀`. Per-component normalisation is the Born
++condition, and giving it to `JumpChain` would weight every component equally
++regardless of mass, which falsifies `ob:jump`. Corrected in
++`fw_grade::discipline`, pinned by `ob_jump_*`, and the corresponding row of the
++development plan should be amended.
++
++**2. Peek needs the reveal memoised, and that is not incidental.**
++`Arena::open_new` mints fresh atoms, so revealing a term twice yields two flat
++terms whose candidate indices do not correspond. Layer three asks for
++contention, then for a weight, then fires — three passes over one state — so
++the adapter caches the reveal per state. Any future backend that steps a term
++inherits this requirement.
++
++**3. `Bind` is the right granularity, and one arrow per receipt was not.**
++The plasticity use case is a *mixed* receipt — consume the datum, peek the
++belief — so peek cannot be a property of the receipt's arrow. Splitting
++`subjs: Vec<Name>` into `binds: Vec<Bind>` puts peek on the datum and
++persistence on the receipt, which is what `rem:linear` says they are. The peek
++flag scores before the subject, so a peek and a consume on one channel are
++never congruent.
+diff --git a/Softwhere/README.md b/Softwhere/README.md
+index 70efd1f..ee19820 100644
+--- a/Softwhere/README.md
++++ b/Softwhere/README.md
+@@ -28,6 +28,8 @@ cargo run -p f1r3ware -- --theory           # the rho theory as an egglog progra
+ | `fw-check` | §7.2, §10.4, §12 — the interval evaluator and the budget |
+ | `fw-parse` | the spec-facing surface syntax (see the Q9 note in that crate) |
+ | `fw-conform` | §14 — the obligations, as a reusable suite |
++| `fw-grade` | §15 — stage two, layer two: one resolution arithmetic, four disciplines |
++| `fw-sim` | stage two, layer three: `Crisp`, `Stochastic`, `JumpChain`, and the PLN learning rule |
+ 
+ ## The four ideas the implementation turns on
+ 
+@@ -83,3 +85,18 @@ it is honest about its own incompleteness: when N6's permutation search
+ exceeds `perms` the term is flagged pseudo-canonical, and
+ `EquationalEngine::equal` returns **unknown** rather than false. A cut-short
+ search is not evidence of non-congruence.
++
++## Stage two, in one paragraph
++
++Grading needs nothing from the context-label apparatus, because with `true` on
++the right of `⊨` there is no outer modality: the checker stops checking and
++becomes an *elaborator*, turning a term whose receipts carry graded clauses
++into a weighted transition structure that a backend then runs. So `fw-grade`
++and `fw-sim` sit on Phases 0–3 and the label phases are deferred. `fw-grade`
++depends on nothing at all — layer two's arithmetic needs candidate indices and
++clause values, never the arena — and `fw-sim::adapter` is the whole of the
++wiring back to `fw-arena` and `fw-lts`.
++
++The judgement gains a parameter: `P ⊨_{β; Λ} φ`, with `Λ` a rate environment
++rather than a budget component. A uniform `Λ` is exactly a choice of time unit
++and has no other content, which is `ob:clock`; a non-uniform `Λ` is kinetics.
+diff --git a/Softwhere/f1r3ware/COVERAGE.md b/Softwhere/f1r3ware/COVERAGE.md
+index 77c90dd..a388732 100644
+--- a/Softwhere/f1r3ware/COVERAGE.md
++++ b/Softwhere/f1r3ware/COVERAGE.md
+@@ -70,3 +70,51 @@ binders to share a component is what exercises N6 at all. This is the
+ concrete form of the draft-0.1 README's remark that "the `k` in `k!` is tiny
+ in practice" — and it means the residual pseudo-canonical cases are narrow
+ but real, which is exactly the profile the Phase 1 spike has to measure.
++
++## Stage two — grading
++
++Implemented against `f1r3ware-dev-plan-v4.md`'s six decisions G1–G6. Two new
++crates, `fw-grade` (layer two) and `fw-sim` (layer three), plus the peek
++amendment to Phase 3.
++
++| | Obligation | Status |
++|---|---|---|
++| `ob:peek` | a peeked datum is not consumed; two peeks do not conflict; peek-and-consume orders one way | **green** — six tests in `fw-grade`, a parser/printer round trip and a one-step differential in `fw-sim` |
++| `ob:unit` | a `B`-valued clause reproduces stage one exactly | **green** — `ob_unit_a_boolean_clause_reproduces_stage_one` |
++| `ob:support` | graded support = crisp enabled set | **green** — in `fw-grade`, and against the real `fw_check::Checker` in `fw-sim`'s `ob_support_against_the_real_checker` |
++| `ob:discipline` | each backend consumes the level its discipline declares | **green** — `ob_discipline_*` |
++| `ob:complete` | per-component weights compose as the algebra declares | **green** — `born_completion_is_per_component` |
++| `ob:clock` | the state sequence is invariant under uniform λ₀; holding times scale as 1/λ₀ | **green** — worst deviation 0 at 200 steps, with a non-uniform negative control |
++| `ob:jump` | `Stochastic` and `JumpChain` agree on states, differ only in the clock | **green** — `ob_jump_*` |
++| `ob:mono` | budget monotonicity, now at `V` | **green** — `ob_mono_intervals_shrink_with_budget` |
++| `ob:dual` | — | **retired at stage two.** The graded sort has no negation, so swap-and-complement has nothing to act on. Recorded, not faked. |
++| `ob:alt` | — | crisp sort only, same reason |
++
++Not implemented: the `Born` backend (Phase G6) and the graded formula sort ψ
++(Phase G1 in the arena — `fw-sim`'s adapter currently wraps the *crisp* guard,
++which is the plan's `ExprGuard`).
++
++### Three findings from building it
++
++**1. The plan's discipline table had `JumpChain` wrong.** It gave it
++per-component normalisation. The embedded jump chain of a CTMC normalises
++**globally** — `P(i→j) = q_ij/a₀`. Per-component normalisation is the Born
++condition, and giving it to `JumpChain` would weight every component equally
++regardless of mass, which falsifies `ob:jump`. Corrected in
++`fw_grade::discipline`, pinned by `ob_jump_*`, and the corresponding row of the
++development plan should be amended.
++
++**2. Peek needs the reveal memoised, and that is not incidental.**
++`Arena::open_new` mints fresh atoms, so revealing a term twice yields two flat
++terms whose candidate indices do not correspond. Layer three asks for
++contention, then for a weight, then fires — three passes over one state — so
++the adapter caches the reveal per state. Any future backend that steps a term
++inherits this requirement.
++
++**3. `Bind` is the right granularity, and one arrow per receipt was not.**
++The plasticity use case is a *mixed* receipt — consume the datum, peek the
++belief — so peek cannot be a property of the receipt's arrow. Splitting
++`subjs: Vec<Name>` into `binds: Vec<Bind>` puts peek on the datum and
++persistence on the receipt, which is what `rem:linear` says they are. The peek
++flag scores before the subject, so a peek and a consume on one channel are
++never congruent.
+diff --git a/Softwhere/f1r3ware/Cargo.lock b/Softwhere/f1r3ware/Cargo.lock
+index fc6f5d4..94420f7 100644
+--- a/Softwhere/f1r3ware/Cargo.lock
++++ b/Softwhere/f1r3ware/Cargo.lock
+@@ -46,6 +46,10 @@ dependencies = [
+  "fw-parse",
+ ]
+ 
++[[package]]
++name = "fw-grade"
++version = "0.1.0"
++
+ [[package]]
+ name = "fw-logic"
+ version = "0.1.0"
+@@ -68,3 +72,15 @@ dependencies = [
+  "fw-arena",
+  "fw-logic",
+ ]
++
++[[package]]
++name = "fw-sim"
++version = "0.1.0"
++dependencies = [
++ "fw-arena",
++ "fw-check",
++ "fw-grade",
++ "fw-logic",
++ "fw-lts",
++ "fw-parse",
++]
+diff --git a/Softwhere/f1r3ware/Cargo.toml b/Softwhere/f1r3ware/Cargo.toml
+index 1bfcaae..33cf64f 100644
+--- a/Softwhere/f1r3ware/Cargo.toml
++++ b/Softwhere/f1r3ware/Cargo.toml
+@@ -9,6 +9,8 @@ members = [
+     "crates/fw-parse",
+     "crates/f1r3ware",
+     "crates/fw-conform",
++    "crates/fw-grade",
++    "crates/fw-sim",
+ ]
+ 
+ [workspace.package]
+diff --git a/Softwhere/f1r3ware/README.md b/Softwhere/f1r3ware/README.md
+index 70efd1f..ee19820 100644
+--- a/Softwhere/f1r3ware/README.md
++++ b/Softwhere/f1r3ware/README.md
+@@ -28,6 +28,8 @@ cargo run -p f1r3ware -- --theory           # the rho theory as an egglog progra
+ | `fw-check` | §7.2, §10.4, §12 — the interval evaluator and the budget |
+ | `fw-parse` | the spec-facing surface syntax (see the Q9 note in that crate) |
+ | `fw-conform` | §14 — the obligations, as a reusable suite |
++| `fw-grade` | §15 — stage two, layer two: one resolution arithmetic, four disciplines |
++| `fw-sim` | stage two, layer three: `Crisp`, `Stochastic`, `JumpChain`, and the PLN learning rule |
+ 
+ ## The four ideas the implementation turns on
+ 
+@@ -83,3 +85,18 @@ it is honest about its own incompleteness: when N6's permutation search
+ exceeds `perms` the term is flagged pseudo-canonical, and
+ `EquationalEngine::equal` returns **unknown** rather than false. A cut-short
+ search is not evidence of non-congruence.
++
++## Stage two, in one paragraph
++
++Grading needs nothing from the context-label apparatus, because with `true` on
++the right of `⊨` there is no outer modality: the checker stops checking and
++becomes an *elaborator*, turning a term whose receipts carry graded clauses
++into a weighted transition structure that a backend then runs. So `fw-grade`
++and `fw-sim` sit on Phases 0–3 and the label phases are deferred. `fw-grade`
++depends on nothing at all — layer two's arithmetic needs candidate indices and
++clause values, never the arena — and `fw-sim::adapter` is the whole of the
++wiring back to `fw-arena` and `fw-lts`.
++
++The judgement gains a parameter: `P ⊨_{β; Λ} φ`, with `Λ` a rate environment
++rather than a budget component. A uniform `Λ` is exactly a choice of time unit
++and has no other content, which is `ob:clock`; a non-uniform `Λ` is kinetics.
+diff --git a/Softwhere/f1r3ware/crates/fw-arena/src/arena.rs b/Softwhere/f1r3ware/crates/fw-arena/src/arena.rs
+index 40337eb..a6c44e2 100644
+--- a/Softwhere/f1r3ware/crates/fw-arena/src/arena.rs
++++ b/Softwhere/f1r3ware/crates/fw-arena/src/arena.rs
+@@ -230,8 +230,8 @@ impl Arena {
+     fn comp_exact(&self, c: &Comp) -> bool {
+         match c {
+             Comp::Send { subj, payload } => self.name_exact(subj) && self.is_exact(*payload),
+-            Comp::Recv { subjs, body, .. } => {
+-                subjs.iter().all(|n| self.name_exact(n)) && self.is_exact(*body)
++            Comp::Recv { binds, body, .. } => {
++                binds.iter().all(|b| self.name_exact(&b.subj)) && self.is_exact(*body)
+             }
+             Comp::Drop(n) => self.name_exact(n),
+             Comp::New { body, .. } => self.is_exact(*body),
+@@ -281,8 +281,8 @@ impl Arena {
+         self.mk(vec![Comp::Drop(n)])
+     }
+ 
+-    pub fn recv(&mut self, arrow: Arrow, subjs: Vec<Name>, guard: FormId, body: TermId) -> TermId {
+-        self.mk(vec![Comp::Recv { arrow, subjs, guard, body }])
++    pub fn recv(&mut self, arrow: Arrow, binds: Vec<Bind>, guard: FormId, body: TermId) -> TermId {
++        self.mk(vec![Comp::Recv { arrow, binds, guard, body }])
+     }
+ 
+     // ── scoring ────────────────────────────────────────────────────────────
+@@ -309,11 +309,14 @@ impl Arena {
+                 s.push(S_END);
+                 s
+             }
+-            Comp::Recv { arrow, subjs, guard, body } => {
++            Comp::Recv { arrow, binds, guard, body } => {
+                 let mut s =
+-                    vec![S_RECV, if arrow.is_linear() { 0 } else { 1 }, subjs.len() as i64];
+-                for n in subjs {
+-                    s.extend(self.score_name(n));
++                    vec![S_RECV, if arrow.is_linear() { 0 } else { 1 }, binds.len() as i64];
++                for b in binds {
++                    // The peek flag scores before the subject, so a peek and
++                    // a consume on one channel are never congruent.
++                    s.push(if b.peek { 1 } else { 0 });
++                    s.extend(self.score_name(&b.subj));
+                 }
+                 s.extend(self.forms[*guard as usize].score.iter().cloned());
+                 s.extend(self.terms[*body as usize].score.iter().cloned());
+@@ -456,9 +459,9 @@ impl Arena {
+                 self.name_free_atoms(subj, out);
+                 out.extend(self.terms[*payload as usize].free_atoms.iter().cloned());
+             }
+-            Comp::Recv { subjs, guard, body, .. } => {
+-                for n in subjs {
+-                    self.name_free_atoms(n, out);
++            Comp::Recv { binds, guard, body, .. } => {
++                for b in binds {
++                    self.name_free_atoms(&b.subj, out);
+                 }
+                 // A name occurring only inside a guard is a real
+                 // occurrence — Obligation `ob:scope`. The naive occurrence
+diff --git a/Softwhere/f1r3ware/crates/fw-arena/src/lib.rs b/Softwhere/f1r3ware/crates/fw-arena/src/lib.rs
+index e0f5829..b741f46 100644
+--- a/Softwhere/f1r3ware/crates/fw-arena/src/lib.rs
++++ b/Softwhere/f1r3ware/crates/fw-arena/src/lib.rs
+@@ -12,4 +12,4 @@ pub mod walk;
+ 
+ pub use arena::{Arena, Budget, FormData, NsData, TermData};
+ pub use verdict::Verdict;
+-pub use syntax::{Arrow, Cmp, Comp, Form, FormId, Name, Ns, NsId, Score, TermId};
++pub use syntax::{Arrow, Bind, Cmp, Comp, Form, FormId, Name, Ns, NsId, Score, TermId};
+diff --git a/Softwhere/f1r3ware/crates/fw-arena/src/syntax.rs b/Softwhere/f1r3ware/crates/fw-arena/src/syntax.rs
+index d3be51f..2b872ba 100644
+--- a/Softwhere/f1r3ware/crates/fw-arena/src/syntax.rs
++++ b/Softwhere/f1r3ware/crates/fw-arena/src/syntax.rs
+@@ -52,6 +52,34 @@ impl Arrow {
+     }
+ }
+ 
++/// One pattern's binding in a receipt: the subject it listens on, and
++/// whether firing **consumes** the datum or merely **peeks** at it.
++///
++/// Decision G3 takes `peek` (`<<-`) into scope, reversing Q6. Peek is the
++/// plasticity operator: under `dec:frame` it is the only way a guard can
++/// read a belief resting on a channel without consuming it, which is what
++/// restores the graded papers' `rem:plastic` inside the redex discipline.
++/// `prop:closure` survives unchanged, since the peeked datum joins the
++/// redex and the redex is still a sub-multiset of the components.
++///
++/// Peek is a property of the **datum**; persistence is a property of the
++/// **receipt** ([`Arrow`]). `rem:linear` says the two are independent, and
++/// they are kept independent here.
++#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
++pub struct Bind {
++    pub subj: Name,
++    pub peek: bool,
++}
++
++impl Bind {
++    pub fn consume(subj: Name) -> Bind {
++        Bind { subj, peek: false }
++    }
++    pub fn peek(subj: Name) -> Bind {
++        Bind { subj, peek: true }
++    }
++}
++
+ /// A component of a term. A term is a multiset of these (N2).
+ #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+ pub enum Comp {
+@@ -63,7 +91,7 @@ pub enum Comp {
+     /// `body` — Definition 3.2, the note's only new binding structure.
+     Recv {
+         arrow: Arrow,
+-        subjs: Vec<Name>,
++        binds: Vec<Bind>,
+         guard: FormId,
+         body: TermId,
+     },
+diff --git a/Softwhere/f1r3ware/crates/fw-arena/src/walk.rs b/Softwhere/f1r3ware/crates/fw-arena/src/walk.rs
+index 0cd0220..8f45f14 100644
+--- a/Softwhere/f1r3ware/crates/fw-arena/src/walk.rs
++++ b/Softwhere/f1r3ware/crates/fw-arena/src/walk.rs
+@@ -102,15 +102,17 @@ impl Arena {
+                     subj: self.map_name(&subj, m, dnew, dvar),
+                     payload: self.map_term(payload, m, dnew, dvar),
+                 },
+-                Comp::Recv { arrow, subjs, guard, body } => {
++                Comp::Recv { arrow, binds, guard, body } => {
+                     // Subjects are *not* in the binder's scope (Definition
+                     // 3.2); the guard and the body both are.
+-                    let subjs2: Vec<Name> =
+-                        subjs.iter().map(|s| self.map_name(s, m, dnew, dvar)).collect();
+-                    let k = subjs.len() as u32;
++                    let binds2: Vec<Bind> = binds
++                        .iter()
++                        .map(|b| Bind { subj: self.map_name(&b.subj, m, dnew, dvar), peek: b.peek })
++                        .collect();
++                    let k = binds.len() as u32;
+                     let guard2 = self.map_form(guard, m, dnew, dvar + k);
+                     let body2 = self.map_term(body, m, dnew, dvar + k);
+-                    Comp::Recv { arrow, subjs: subjs2, guard: guard2, body: body2 }
++                    Comp::Recv { arrow, binds: binds2, guard: guard2, body: body2 }
+                 }
+                 Comp::Drop(n) => Comp::Drop(self.map_name(&n, m, dnew, dvar)),
+                 Comp::New { count, body } => {
+@@ -186,9 +188,9 @@ impl Arena {
+                 self.name_uses_bound(subj, dnew, out);
+                 self.uses_bound(*payload, dnew, out);
+             }
+-            Comp::Recv { subjs, guard, body, .. } => {
+-                for s in subjs {
+-                    self.name_uses_bound(s, dnew, out);
++            Comp::Recv { binds, guard, body, .. } => {
++                for b in binds {
++                    self.name_uses_bound(&b.subj, dnew, out);
+                 }
+                 self.form_uses_bound(*guard, dnew, out);
+                 self.uses_bound(*body, dnew, out);
+diff --git a/Softwhere/f1r3ware/crates/fw-conform/src/lib.rs b/Softwhere/f1r3ware/crates/fw-conform/src/lib.rs
+index a01101c..9f50a47 100644
+--- a/Softwhere/f1r3ware/crates/fw-conform/src/lib.rs
++++ b/Softwhere/f1r3ware/crates/fw-conform/src/lib.rs
+@@ -5,7 +5,7 @@
+ //! implementation — the draft-0.1 `f1r3space` binary for `ob:conserv`, and
+ //! f1r3node's reduction for `ob:agree`.
+ 
+-use fw_arena::{Arena, Arrow, Budget, Comp, Form, FormId, Name, Ns, TermId};
++use fw_arena::{Arena, Arrow, Bind, Budget, Comp, Form, FormId, Name, Ns, TermId};
+ 
+ /// A deterministic generator, so a failing case is reproducible from its
+ /// seed. Obligation `ob:sound` requires the generator to produce "terms
+@@ -97,13 +97,20 @@ impl Gen {
+                 }
+                 3 => {
+                     let k = 1 + self.pick(2) as u32;
+-                    let subjs: Vec<Name> =
+-                        (0..k).map(|_| self.gen_name(a, depth - 1, vars)).collect();
++                    let binds: Vec<Bind> = (0..k)
++                        .map(|_| Bind {
++                            subj: self.gen_name(a, depth - 1, vars),
++                            // The generator emits peeks too, so every
++                            // canonicalisation obligation is exercised on
++                            // guards that read without consuming.
++                            peek: self.pick(4) == 0,
++                        })
++                        .collect();
+                     let guard = self.gen_guard(a, depth - 1, vars + k);
+                     let body = self.gen_term(a, depth - 1, vars + k);
+                     let arrow =
+                         if self.pick(2) == 0 { Arrow::Linear } else { Arrow::Persistent };
+-                    comps.push(Comp::Recv { arrow, subjs, guard, body });
++                    comps.push(Comp::Recv { arrow, binds, guard, body });
+                 }
+                 _ => {
+                     let k = 1 + self.pick(3);
+@@ -136,7 +143,7 @@ pub fn scope_witness(a: &mut Arena) -> (TermId, u32) {
+     let zero = a.zero();
+     let recv = Comp::Recv {
+         arrow: Arrow::Linear,
+-        subjs: vec![Name::Atom(c)],
++        binds: vec![Bind::consume(Name::Atom(c))],
+         guard,
+         body: zero,
+     };
+@@ -156,7 +163,7 @@ pub fn ungrounded_pair(a: &mut Arena) -> (TermId, TermId) {
+         let send = Comp::Send { subj: Name::Atom(c), payload: zero };
+         let recv = Comp::Recv {
+             arrow: Arrow::Linear,
+-            subjs: vec![Name::Atom(c)],
++            binds: vec![Bind::consume(Name::Atom(c))],
+             guard: g,
+             body: zero,
+         };
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/Cargo.toml b/Softwhere/f1r3ware/crates/fw-grade/Cargo.toml
+new file mode 100644
+index 0000000..3488643
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/Cargo.toml
+@@ -0,0 +1,8 @@
++[package]
++name = "fw-grade"
++version = "0.1.0"
++edition = "2021"
++rust-version = "1.75"
++description = "Layer two of F1R3Ware stage two: weighting and resolution, one arithmetic, four disciplines."
++
++[dependencies]
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/src/contention.rs b/Softwhere/f1r3ware/crates/fw-grade/src/contention.rs
+new file mode 100644
+index 0000000..39d3f52
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/src/contention.rs
+@@ -0,0 +1,169 @@
++//! Candidates, conflict components, and maximal matchings — with peek.
++//!
++//! Decision G3 takes `peek` (`<<-`) into scope, reversing Q6, because peek is
++//! what restores `rem:plastic` under the redex frame: a clause can read a
++//! belief resting on a channel without consuming it, and `dec:frame` stands as
++//! written since the peeked datum joins the redex. `prop:closure` survives
++//! unchanged — the redex is still a sub-multiset of the components.
++//!
++//! **Where the asymmetry lives.** Two peeks of one datum do not exclude each
++//! other; a peek and a consume do, in one direction only. Union-find assumes
++//! symmetry, so the repair splits the relation in two:
++//!
++//! * [`conflicts`] — **symmetric**, merges on datum sharing regardless of
++//!   peek. Used for components, where over-merging is safe: a component is a
++//!   unit of contention, not a claim of exclusion.
++//! * [`compatible`] — carries the asymmetry. A maximal matching may contain
++//!   any number of peeks of a datum plus **at most one** consume of it.
++//!
++//! The consume is applied last when a matching fires; that is an ordering fact
++//! about firing, not about the matching, and it lives at layer three.
++
++use crate::rate::SiteKey;
++
++/// One pattern's assignment: which resting message, and whether the receipt
++/// binding it consumes the datum or peeks at it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub struct Datum {
++    pub idx: usize,
++    pub peeked: bool,
++}
++
++impl Datum {
++    pub fn consumed(idx: usize) -> Datum {
++        Datum { idx, peeked: false }
++    }
++    pub fn peeked(idx: usize) -> Datum {
++        Datum { idx, peeked: true }
++    }
++}
++
++/// A candidate: an injective assignment of a receipt's patterns to resting
++/// messages.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Cand {
++    /// The receipt occurrence.
++    pub recv: usize,
++    /// One datum per pattern, in pattern order. Injective by construction.
++    pub data: Vec<Datum>,
++    /// Whether the *receipt* is consumed by firing. Independent of peek:
++    /// persistence is a property of the receipt, peek of the datum, and
++    /// `rem:linear` says the two are independent.
++    pub linear: bool,
++    /// Where `Λ` is read.
++    pub site: SiteKey,
++}
++
++impl Cand {
++    pub fn consumes(&self, idx: usize) -> bool {
++        self.data.iter().any(|d| d.idx == idx && !d.peeked)
++    }
++    pub fn touches(&self, idx: usize) -> bool {
++        self.data.iter().any(|d| d.idx == idx)
++    }
++    /// The data this candidate removes when it fires.
++    pub fn consumed(&self) -> Vec<usize> {
++        self.data.iter().filter(|d| !d.peeked).map(|d| d.idx).collect()
++    }
++}
++
++/// Symmetric. Shares a **linear** receipt, or touches a datum in common.
++///
++/// "Share a receipt" gives mutual exclusion for linear receipts only; a
++/// persistent receipt survives its own firing and its firings are independent.
++pub fn conflicts(x: &Cand, y: &Cand) -> bool {
++    if x.recv == y.recv && x.linear && y.linear {
++        return true;
++    }
++    x.data.iter().any(|d| y.touches(d.idx))
++}
++
++/// Whether two candidates may appear in one matching. This is where peek's
++/// asymmetry is confined.
++pub fn compatible(x: &Cand, y: &Cand) -> bool {
++    if x.recv == y.recv && x.linear && y.linear {
++        return false;
++    }
++    // Any number of peeks of a datum coexist; two consumes of one datum do
++    // not; a peek and a consume do, with the consume applied last.
++    !x.data.iter().any(|d| !d.peeked && y.consumes(d.idx))
++}
++
++/// The candidate set of a term together with its conflict components.
++#[derive(Clone, Debug, PartialEq)]
++pub struct Contention {
++    pub cands: Vec<Cand>,
++    pub components: Vec<Vec<usize>>,
++}
++
++impl Contention {
++    /// Partition candidates into conflict components. Components are
++    /// *concurrent*: they tensor, they do not sum.
++    pub fn new(cands: Vec<Cand>) -> Contention {
++        let n = cands.len();
++        let mut parent: Vec<usize> = (0..n).collect();
++        for i in 0..n {
++            for j in (i + 1)..n {
++                if conflicts(&cands[i], &cands[j]) {
++                    let (a, b) = (find(&mut parent, i), find(&mut parent, j));
++                    if a != b {
++                        parent[a] = b;
++                    }
++                }
++            }
++        }
++        let mut components: Vec<(usize, Vec<usize>)> = Vec::new();
++        for i in 0..n {
++            let r = find(&mut parent, i);
++            match components.iter_mut().find(|(k, _)| *k == r) {
++                Some(e) => e.1.push(i),
++                None => components.push((r, vec![i])),
++            }
++        }
++        let components = components.into_iter().map(|(_, v)| v).collect();
++        Contention { cands, components }
++    }
++
++    pub fn is_empty(&self) -> bool {
++        self.cands.is_empty()
++    }
++
++    /// The maximal matchings of one component: maximal sets of pairwise
++    /// [`compatible`] candidates.
++    pub fn maximal_matchings(&self, component: usize) -> Vec<Vec<usize>> {
++        let comp = &self.components[component];
++        let mut out: Vec<Vec<usize>> = Vec::new();
++        let mut cur: Vec<usize> = Vec::new();
++        self.rec(comp, 0, &mut cur, &mut out);
++        out.sort();
++        out.dedup();
++        out
++    }
++
++    fn rec(&self, comp: &[usize], i: usize, cur: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
++        if i == comp.len() {
++            let maximal = comp.iter().all(|&c| {
++                cur.contains(&c) || cur.iter().any(|&s| !compatible(&self.cands[s], &self.cands[c]))
++            });
++            if maximal && !cur.is_empty() {
++                out.push(cur.clone());
++            }
++            return;
++        }
++        let c = comp[i];
++        if cur.iter().all(|&s| compatible(&self.cands[s], &self.cands[c])) {
++            cur.push(c);
++            self.rec(comp, i + 1, cur, out);
++            cur.pop();
++        }
++        self.rec(comp, i + 1, cur, out);
++    }
++}
++
++fn find(p: &mut Vec<usize>, x: usize) -> usize {
++    if p[x] != x {
++        let r = find(p, p[x]);
++        p[x] = r;
++    }
++    p[x]
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/src/discipline.rs b/Softwhere/f1r3ware/crates/fw-grade/src/discipline.rs
+new file mode 100644
+index 0000000..f18e80b
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/src/discipline.rs
+@@ -0,0 +1,116 @@
++//! Decision G5. Resolution is **one** implementation, parameterised by a
++//! sealed enum of named disciplines.
++//!
++//! The three dials below are not independent, and every illegal combination is
++//! a bug with a name:
++//!
++//! * *maximal progress over candidates* is the interleaving inflation that
++//!   `prop:causal` was strengthened to rule out — firing a maximal set of
++//!   candidates without first bundling them into matchings double-counts
++//!   histories;
++//! * *normalisation together with rate-with-units* destroys the absolute `a₀`
++//!   that sets `Δt ~ Exp(a₀)`, which is what Decision G4 bought;
++//! * *candidates with normalisation* is the jump chain, which is a legitimate
++//!   third thing and not the same object as Gillespie.
++//!
++//! So the dials are not public constructors. The enum is, and the table is
++//! read off it.
++//!
++//! **Correction to the development plan.** Version 4's table gave `JumpChain`
++//! per-component normalisation. That is wrong: the embedded jump chain of a
++//! CTMC normalises **globally**, `P(i→j) = q_ij / a₀`. Per-component
++//! normalisation is the Born condition — unitarity within a contention set —
++//! and giving it to `JumpChain` would weight every component equally
++//! regardless of mass, which falsifies Obligation `ob:jump`. Fixed here and
++//! pinned by `ob_jump`.
++
++/// Which set within a conflict component are the alternatives.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum Alternatives {
++    /// One candidate at a time. The interleaved reading.
++    Candidates,
++    /// A maximal set of pairwise compatible candidates — the RSpace zip.
++    MaximalMatchings,
++}
++
++/// Whether, and over what, weights are normalised.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum Normalise {
++    /// Weights are absolute. Required by rate-with-units.
++    Nothing,
++    /// `q_ij / a₀` over every enabled alternative — the CTMC jump chain.
++    Global,
++    /// Within each conflict component — the completion condition.
++    PerComponent,
++}
++
++/// Whether components interleave or all fire.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum Progress {
++    Interleave,
++    Maximal,
++}
++
++/// The sealed set of resolution disciplines.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum Discipline {
++    /// Stage one, unweighted. `ob:unit` says this reproduces the crisp
++    /// checker exactly.
++    Crisp,
++    /// `ℝ≥0` with rates and a clock. Gillespie.
++    Stochastic,
++    /// `ℝ≥0` normalised, no clock. What `rem:gillespie` says the graded
++    /// semantics actually defines, retained as the differential oracle for
++    /// `Stochastic`.
++    JumpChain,
++    /// `C`. Maximal matchings, per-component completion, maximal progress.
++    /// Not implemented in this crate; see Phase G6.
++    Born,
++}
++
++impl Discipline {
++    pub fn alternatives(self) -> Alternatives {
++        match self {
++            Discipline::Born => Alternatives::MaximalMatchings,
++            _ => Alternatives::Candidates,
++        }
++    }
++
++    pub fn normalise(self) -> Normalise {
++        match self {
++            Discipline::Crisp => Normalise::Nothing,
++            Discipline::Stochastic => Normalise::Nothing,
++            Discipline::JumpChain => Normalise::Global,
++            Discipline::Born => Normalise::PerComponent,
++        }
++    }
++
++    pub fn progress(self) -> Progress {
++        match self {
++            Discipline::Born => Progress::Maximal,
++            _ => Progress::Interleave,
++        }
++    }
++
++    /// Only `Stochastic` reads the rate environment. `Crisp` has no clock,
++    /// `Born`'s weights are amplitudes, and `JumpChain` normalises so a
++    /// uniform `λ₀` cancels.
++    ///
++    /// Three of four rows ignoring the parameter is evidence that Decision G6
++    /// put it in the right place.
++    pub fn consumes_rates(self) -> bool {
++        matches!(self, Discipline::Stochastic)
++    }
++
++    /// Whether a trajectory in this discipline carries physical time.
++    pub fn has_clock(self) -> bool {
++        matches!(self, Discipline::Stochastic)
++    }
++
++    /// Whether `V` must be [`crate::semiring::Ordered`], hence whether
++    /// Decision G2's "proceed with interval semantics" branch exists at all.
++    /// `Born` answers `false`, and the trait graph enforces it.
++    pub fn has_proceed_branch(self) -> bool {
++        !matches!(self, Discipline::Born)
++    }
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/src/ival.rs b/Softwhere/f1r3ware/crates/fw-grade/src/ival.rs
+new file mode 100644
+index 0000000..8c56a57
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/src/ival.rs
+@@ -0,0 +1,133 @@
++//! The interval carrier, generalised from `Bool` to any [`Ordered`] `V`.
++//!
++//! Stage one's `Verdict { must, may }` is `Ival<B>`. Stage two keeps the same
++//! shape because the checker's whole discipline is that a value is known *at a
++//! budget*: `lo` is what is guaranteed, `hi` is what has not been excluded, and
++//! `lo == hi` is a definite answer.
++//!
++//! The graded papers all assume a clause evaluates to a definite value. It does
++//! not here, and that gap is what Decision G2 is about: an indefinite
++//! propensity is not something to sample from, so the elaborator halts and
++//! asks. This type is the "proceed with interval semantics" branch.
++//!
++//! **No negation.** Stage one's swap-and-complement is absent because the
++//! graded sort has no negation to interpret.
++
++use crate::semiring::{Ordered, Scale};
++
++/// `⟨lo, hi⟩` with `lo ≤ hi` in the algebra's order.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Ival<V> {
++    pub lo: V,
++    pub hi: V,
++}
++
++impl<V: Ordered> Ival<V> {
++    /// A definite value.
++    pub fn exact(v: V) -> Ival<V> {
++        Ival { lo: v, hi: v }
++    }
++
++    /// The bottom of the information order — what the iteration starts from,
++    /// and where an ungrounded guard stably sits.
++    pub fn unknown() -> Ival<V> {
++        Ival { lo: V::ZERO, hi: V::TOP }
++    }
++
++    pub fn zero() -> Ival<V> {
++        Ival::exact(V::ZERO)
++    }
++
++    pub fn one() -> Ival<V> {
++        Ival::exact(V::ONE)
++    }
++
++    pub fn is_definite(self) -> bool {
++        self.lo == self.hi
++    }
++
++    /// The value, when there is one.
++    pub fn value(self) -> Option<V> {
++        if self.is_definite() {
++            Some(self.lo)
++        } else {
++            None
++        }
++    }
++
++    /// Definitely offers no transition.
++    pub fn is_zero(self) -> bool {
++        self.hi.is_zero()
++    }
++
++    /// Might offer a transition — the checker's upper bound.
++    pub fn may_fire(self) -> bool {
++        !self.hi.is_zero()
++    }
++
++    /// Definitely offers a transition — what an interpreter fires on, per
++    /// `dec:charge`. Unknown never fires.
++    pub fn must_fire(self) -> bool {
++        !self.lo.is_zero()
++    }
++
++    /// Both operations are monotone in each argument, so componentwise is
++    /// sound.
++    pub fn add(self, o: Ival<V>) -> Ival<V> {
++        Ival { lo: self.lo.add(o.lo), hi: self.hi.add(o.hi) }
++    }
++
++    pub fn mul(self, o: Ival<V>) -> Ival<V> {
++        Ival { lo: self.lo.mul(o.lo), hi: self.hi.mul(o.hi) }
++    }
++
++    /// Information order: `self` is at least as informative as `other`.
++    /// Obligation `ob:mono` is monotonicity of `⊨` in this order.
++    pub fn refines(self, other: Ival<V>) -> bool {
++        other.lo.le(self.lo) && self.hi.le(other.hi)
++    }
++
++    /// Well-formedness: the bounds are the right way round.
++    pub fn is_wellformed(self) -> bool {
++        self.lo.le(self.hi)
++    }
++}
++
++impl<V: Scale> Ival<V> {
++    pub fn scale(self, by: f64) -> Ival<V> {
++        Ival { lo: self.lo.scale(by), hi: self.hi.scale(by) }
++    }
++
++    /// Divide by a positive interval, conservatively: the smallest quotient
++    /// divides by the largest denominator and vice versa.
++    ///
++    /// Under `ProceedPolicy::Ask` every weight reaching normalisation is
++    /// definite and this degenerates to ordinary division; under
++    /// `ProceedPolicy::Interval` the widening is real and is reported.
++    pub fn normalised_by(self, denom: Ival<V>) -> Ival<V> {
++        let dlo = denom.lo.to_f64();
++        let dhi = denom.hi.to_f64();
++        if dhi <= 0.0 {
++            // Nothing enabled in the component; leave the zero alone.
++            return self;
++        }
++        let lo = if dhi.is_finite() && dhi > 0.0 {
++            self.lo.scale(1.0 / dhi)
++        } else {
++            V::ZERO
++        };
++        let hi = if dlo > 0.0 {
++            self.hi.scale(1.0 / dlo)
++        } else {
++            V::TOP
++        };
++        Ival { lo, hi }
++    }
++
++    /// The point value used for sampling. Equals the value when definite;
++    /// under interval semantics this is the pessimistic (substochastic)
++    /// reading, which is the one that cannot invent mass.
++    pub fn point(self) -> f64 {
++        self.lo.to_f64()
++    }
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/src/lib.rs b/Softwhere/f1r3ware/crates/fw-grade/src/lib.rs
+new file mode 100644
+index 0000000..b99230f
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/src/lib.rs
+@@ -0,0 +1,33 @@
++//! `fw-grade` — layer two of F1R3Ware stage two: weighting and resolution.
++//!
++//! Realises `where-context-labels.tex` §15 under the six stage-two decisions
++//! recorded in `f1r3ware-dev-plan-v4.md`.
++//!
++//! Three layers, and this crate is the middle one:
++//!
++//! | | layer | algebra-dependent? |
++//! |---|---|---|
++//! | L1 | enumeration: term to candidates and components | no (`fw-lts`) |
++//! | L2 | weighting and resolution | **parameterised**, one impl (here) |
++//! | L3 | trajectory: time and side-state | yes, one per backend (`fw-sim`) |
++//!
++//! The crate is `std`-only and depends on nothing, including nothing in the
++//! F1R3Ware workspace: layer two's arithmetic needs candidate *indices* and
++//! clause *values*, never the arena. A thin adapter over `fw_lts::Contention`
++//! supplies both.
++
++pub mod contention;
++pub mod discipline;
++pub mod ival;
++pub mod rate;
++pub mod resolve;
++pub mod semiring;
++
++pub use contention::{compatible, conflicts, Cand, Contention, Datum};
++pub use discipline::{Alternatives, Discipline, Normalise, Progress};
++pub use ival::Ival;
++pub use rate::{RateEnv, RateError, SiteKey};
++pub use resolve::{
++    elaborate, resolve, Alt, Component, Elaboration, ProceedPolicy, QueryPoint, Reason, Resolution,
++};
++pub use semiring::{Ordered, Scale, Semiring, B, Cx, R};
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/src/rate.rs b/Softwhere/f1r3ware/crates/fw-grade/src/rate.rs
+new file mode 100644
+index 0000000..65183e1
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/src/rate.rs
+@@ -0,0 +1,101 @@
++//! Decision G6. The base rate is a parameter to `⊨`, not a component of the
++//! program and not a component of the budget:
++//!
++//! ```text
++//!     P ⊨_{β; Λ} φ  ⇒  v
++//! ```
++//!
++//! β bounds a resource and can be exhausted; `Λ` is a physical constant and
++//! cannot. Folding `Λ` into β would put a rate into `CutReason`, which means
++//! nothing.
++//!
++//! **Why a map and not a scalar.** A uniform `λ₀` multiplying every propensity
++//! scales `a₀` by `λ₀`, leaves every ratio `aᵢ/a₀` fixed, and scales `Δt` by
++//! `1/λ₀`. So a uniform `λ₀` is *exactly a choice of time unit and has no other
++//! content* — Obligation `ob:clock`. Constant `Λ` is unit choice; non-constant
++//! `Λ` is kinetics, and only the latter is worth sweeping.
++//!
++//! `Λ` is total (there is a default) and definite (validated on construction).
++//! Totality and definiteness together keep Decision G2's query attributable
++//! solely to guard groundedness: one source of interval width, not two.
++
++use std::collections::BTreeMap;
++
++/// The key a rate is filed under: in the checker proper, the namespace formula
++/// `@φ` satisfied by the site's channel. Keeping it opaque here is what lets
++/// layer two stay independent of the arena.
++///
++/// It is the keying `rho-weighted`'s `RateMap` already uses, which is why that
++/// type ports across even as its `Partition` is deleted.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
++pub struct SiteKey(pub u64);
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum RateError {
++    /// Not finite, or not strictly positive. A zero rate is not a slow site;
++    /// it is a site that does not exist, and that belongs in the clause.
++    NotPositive,
++}
++
++/// `Λ`: a total map from sites to strictly positive rates.
++#[derive(Clone, Debug, PartialEq)]
++pub struct RateEnv {
++    default: f64,
++    overrides: BTreeMap<SiteKey, f64>,
++}
++
++impl RateEnv {
++    /// The uniform environment — a choice of time unit, by `ob:clock`.
++    pub fn uniform(lambda0: f64) -> Result<RateEnv, RateError> {
++        check(lambda0)?;
++        Ok(RateEnv { default: lambda0, overrides: BTreeMap::new() })
++    }
++
++    /// Kinetics: one site departs from the default.
++    pub fn with(mut self, k: SiteKey, rate: f64) -> Result<RateEnv, RateError> {
++        check(rate)?;
++        self.overrides.insert(k, rate);
++        Ok(self)
++    }
++
++    pub fn at(&self, k: SiteKey) -> f64 {
++        *self.overrides.get(&k).unwrap_or(&self.default)
++    }
++
++    pub fn default_rate(&self) -> f64 {
++        self.default
++    }
++
++    /// True when `Λ` carries no kinetics — every site at the default, so the
++    /// environment is a time unit and nothing more.
++    pub fn is_uniform(&self) -> bool {
++        self.overrides.values().all(|v| *v == self.default)
++    }
++
++    /// Multiply every rate by `factor`. The hypothesis of `ob:clock`.
++    pub fn scaled(&self, factor: f64) -> Result<RateEnv, RateError> {
++        check(self.default * factor)?;
++        let mut out = RateEnv { default: self.default * factor, overrides: BTreeMap::new() };
++        for (k, v) in &self.overrides {
++            check(v * factor)?;
++            out.overrides.insert(*k, v * factor);
++        }
++        Ok(out)
++    }
++}
++
++impl Default for RateEnv {
++    /// Unit rate. Since a uniform `Λ` is a choice of time unit, the default is
++    /// the statement "times are reported in units of the base rate".
++    fn default() -> RateEnv {
++        RateEnv { default: 1.0, overrides: BTreeMap::new() }
++    }
++}
++
++fn check(v: f64) -> Result<(), RateError> {
++    if v.is_finite() && v > 0.0 {
++        Ok(())
++    } else {
++        Err(RateError::NotPositive)
++    }
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/src/resolve.rs b/Softwhere/f1r3ware/crates/fw-grade/src/resolve.rs
+new file mode 100644
+index 0000000..ff6c5a1
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/src/resolve.rs
+@@ -0,0 +1,242 @@
++//! Layer two: the one arithmetic.
++//!
++//! Principle P6 — resolution is written once. Any arithmetic over candidates,
++//! components or matchings appearing in a backend is a bug; a backend consumes
++//! what this module produces.
++//!
++//! The pipeline, in order:
++//!
++//! 1. scale each candidate's clause value by `Λ` at its site, if the
++//!    discipline consumes rates;
++//! 2. per component, build the alternatives the discipline declares;
++//! 3. an alternative's weight is `⊗` over its members;
++//! 4. normalise as the discipline declares;
++//! 5. total, which for `Stochastic` is `a₀`.
++
++use crate::contention::Contention;
++use crate::discipline::{Alternatives, Discipline, Normalise};
++use crate::ival::Ival;
++use crate::rate::{RateEnv, SiteKey};
++use crate::semiring::Scale;
++
++/// One alternative within a component: a set of candidates that fire together.
++/// Under `Alternatives::Candidates` every alternative is a singleton.
++#[derive(Clone, Debug, PartialEq)]
++pub struct Alt<V> {
++    pub members: Vec<usize>,
++    pub weight: Ival<V>,
++}
++
++#[derive(Clone, Debug, PartialEq)]
++pub struct Component<V> {
++    pub members: Vec<usize>,
++    pub alts: Vec<Alt<V>>,
++    pub total: Ival<V>,
++}
++
++#[derive(Clone, Debug, PartialEq)]
++pub struct Resolution<V> {
++    pub discipline: Discipline,
++    pub components: Vec<Component<V>>,
++    /// `a₀` under `Stochastic`; `1` under a normalising discipline with
++    /// anything enabled.
++    pub total: Ival<V>,
++}
++
++impl<V: Scale> Resolution<V> {
++    pub fn is_quiescent(&self) -> bool {
++        self.total.is_zero()
++    }
++
++    /// Every alternative, as `(component, alt)`.
++    pub fn enumerate(&self) -> Vec<(usize, usize)> {
++        let mut v = Vec::new();
++        for (ci, c) in self.components.iter().enumerate() {
++            for ai in 0..c.alts.len() {
++                v.push((ci, ai));
++            }
++        }
++        v
++    }
++
++    pub fn alt(&self, ci: usize, ai: usize) -> &Alt<V> {
++        &self.components[ci].alts[ai]
++    }
++
++    /// Linear selection: walk the alternatives accumulating weight until `r`
++    /// is passed. `r` is drawn uniformly from `[0, total)`.
++    ///
++    /// Because both `Stochastic` and `JumpChain` enumerate in the same order
++    /// and differ only by a global scale factor, one draw selects the same
++    /// alternative in both — which is what makes Obligation `ob:jump` a
++    /// statement about identical sequences rather than about distributions.
++    pub fn select(&self, r: f64) -> Option<(usize, usize)> {
++        let mut acc = 0.0;
++        let mut last = None;
++        for (ci, ai) in self.enumerate() {
++            let w = self.alt(ci, ai).weight.point();
++            if w > 0.0 {
++                last = Some((ci, ai));
++                acc += w;
++                if r < acc {
++                    return Some((ci, ai));
++                }
++            }
++        }
++        // Floating-point shortfall at the very top of the range.
++        last
++    }
++}
++
++/// Steps 1–5.
++pub fn resolve<V: Scale>(
++    discipline: Discipline,
++    lambda: &RateEnv,
++    con: &Contention,
++    weights: &[Ival<V>],
++) -> Resolution<V> {
++    assert_eq!(
++        weights.len(),
++        con.cands.len(),
++        "one clause value per candidate"
++    );
++
++    // 1. Λ enters here and nowhere else.
++    let eff: Vec<Ival<V>> = if discipline.consumes_rates() {
++        con.cands
++            .iter()
++            .zip(weights.iter())
++            .map(|(c, w)| w.scale(lambda.at(c.site)))
++            .collect()
++    } else {
++        weights.to_vec()
++    };
++
++    // 2–3.
++    let mut components: Vec<Component<V>> = Vec::new();
++    for ci in 0..con.components.len() {
++        let members = con.components[ci].clone();
++        let sets: Vec<Vec<usize>> = match discipline.alternatives() {
++            Alternatives::Candidates => members.iter().map(|&i| vec![i]).collect(),
++            Alternatives::MaximalMatchings => con.maximal_matchings(ci),
++        };
++        let mut alts: Vec<Alt<V>> = Vec::new();
++        for set in sets {
++            let mut w = Ival::<V>::one();
++            for &i in &set {
++                w = w.mul(eff[i]);
++            }
++            if w.may_fire() {
++                alts.push(Alt { members: set, weight: w });
++            }
++        }
++        let total = alts.iter().fold(Ival::<V>::zero(), |a, x| a.add(x.weight));
++        components.push(Component { members, alts, total });
++    }
++
++    // 4.
++    let grand = components
++        .iter()
++        .fold(Ival::<V>::zero(), |a, c| a.add(c.total));
++    match discipline.normalise() {
++        Normalise::Nothing => {}
++        Normalise::Global => {
++            for c in components.iter_mut() {
++                for a in c.alts.iter_mut() {
++                    a.weight = a.weight.normalised_by(grand);
++                }
++                c.total = c.alts.iter().fold(Ival::<V>::zero(), |a, x| a.add(x.weight));
++            }
++        }
++        Normalise::PerComponent => {
++            for c in components.iter_mut() {
++                let t = c.total;
++                for a in c.alts.iter_mut() {
++                    a.weight = a.weight.normalised_by(t);
++                }
++                c.total = c.alts.iter().fold(Ival::<V>::zero(), |a, x| a.add(x.weight));
++            }
++        }
++    }
++
++    // 5.
++    let total = components
++        .iter()
++        .fold(Ival::<V>::zero(), |a, c| a.add(c.total));
++    Resolution { discipline, components, total }
++}
++
++// ─────────────────────────── G2: halt and ask ──────────────────────────────
++
++/// Why the elaborator stopped at a site.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Reason {
++    /// The guard's value is a fixed point of the operator it gates — not a
++    /// budget failure, it converges to unknown and stays there.
++    Ungrounded,
++    /// The budget was exhausted before the clause reached a definite value.
++    Budget,
++}
++
++/// Where the questioner is asked. Decision G2 halts and names the site rather
++/// than silently emitting a substochastic kernel.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct QueryPoint {
++    pub cand: usize,
++    pub site: SiteKey,
++    pub reason: Reason,
++}
++
++/// What to do about an indefinite propensity.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum ProceedPolicy {
++    /// Decision G2's default: stop and ask.
++    Ask,
++    /// The questioner chose interval semantics; widths propagate and the
++    /// deficit is unresolved mass.
++    Interval,
++    /// No proceed branch. Forced for `Born`, since `C` has no order.
++    Refuse,
++}
++
++#[derive(Clone, Debug, PartialEq)]
++pub enum Elaboration<V> {
++    Ready(Resolution<V>),
++    Query(Vec<QueryPoint>),
++    Refused(Vec<QueryPoint>),
++}
++
++/// Principle P8: groundedness is a syntactic property of the term under
++/// `dec:frame`, so this fires **once per `(P, Λ)`** at elaboration and never
++/// inside a trajectory. Without that, a sweep of ten thousand lives would stop
++/// to ask ten thousand times.
++pub fn elaborate<V: Scale>(
++    discipline: Discipline,
++    lambda: &RateEnv,
++    con: &Contention,
++    weights: &[Ival<V>],
++    policy: ProceedPolicy,
++) -> Elaboration<V> {
++    let mut bad: Vec<QueryPoint> = Vec::new();
++    for (i, w) in weights.iter().enumerate() {
++        if !w.is_definite() {
++            bad.push(QueryPoint {
++                cand: i,
++                site: con.cands[i].site,
++                reason: if w.hi.to_f64().is_finite() {
++                    Reason::Budget
++                } else {
++                    Reason::Ungrounded
++                },
++            });
++        }
++    }
++    if !bad.is_empty() {
++        match policy {
++            ProceedPolicy::Ask => return Elaboration::Query(bad),
++            ProceedPolicy::Refuse => return Elaboration::Refused(bad),
++            ProceedPolicy::Interval => {}
++        }
++    }
++    Elaboration::Ready(resolve(discipline, lambda, con, weights))
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/src/semiring.rs b/Softwhere/f1r3ware/crates/fw-grade/src/semiring.rs
+new file mode 100644
+index 0000000..02431b1
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/src/semiring.rs
+@@ -0,0 +1,190 @@
++//! The resolution algebra.
++//!
++//! Definition `def:algebra` of the graded where-clause papers: a commutative
++//! semiring `(V, ⊕, ⊗, 0, 1)`. Conjunction of graded formulae is `⊗`;
++//! disjunction is `⊕`.
++//!
++//! **Negation is absent, deliberately.** The graded sort has no negation and
++//! no fixed-point operator, which is why `Verdict::not`'s swap-and-complement
++//! has no counterpart here and why Obligation `ob:dual` retires at stage two
++//! rather than generalising.
++//!
++//! Three traits, in increasing strength, and the boundary between them is
++//! load-bearing:
++//!
++//! * [`Semiring`] — what resolution needs to *combine* values.
++//! * [`Ordered`] — what the interval carrier needs. Decision G2's "proceed
++//!   with interval semantics" branch is available exactly for `V: Ordered`.
++//! * [`Scale`] — what a rate environment and normalisation need.
++//!
++//! [`Cx`] implements `Semiring` and **not** `Ordered`. That is not an
++//! oversight: `C` has no order, so `Ival<Cx>` does not typecheck, so the
++//! `Born` discipline has no proceed branch and refusal is its only behaviour
++//! on an ungrounded guard. The design note derived that; here it is a fact
++//! about the trait graph rather than a runtime check.
++
++use core::fmt::Debug;
++
++/// A commutative semiring. `⊕` is [`add`](Semiring::add), `⊗` is
++/// [`mul`](Semiring::mul).
++pub trait Semiring: Copy + PartialEq + Debug {
++    const ZERO: Self;
++    const ONE: Self;
++    fn add(self, other: Self) -> Self;
++    fn mul(self, other: Self) -> Self;
++    /// A clause value of `0` offers no transition — `rem:oneslot`'s support
++    /// reading of the gate.
++    fn is_zero(self) -> bool {
++        self == Self::ZERO
++    }
++}
++
++/// A semiring whose order makes intervals meaningful.
++///
++/// The contract is stronger than the signature can state: both `⊕` and `⊗`
++/// must be **monotone in each argument** with respect to [`le`](Ordered::le).
++/// That is what makes componentwise interval arithmetic sound, and it holds
++/// for `B` and for `ℝ≥0`.
++pub trait Ordered: Semiring {
++    /// The top of the order, used as the upper bound of an unknown. For
++    /// `ℝ≥0` this is `+∞`, which is the honest answer: an ungrounded guard
++    /// bounds no propensity at all, and that is why G2 asks rather than
++    /// proceeding silently.
++    const TOP: Self;
++    fn le(self, other: Self) -> bool;
++}
++
++/// A semiring that a rate environment can multiply into and that
++/// normalisation can divide by.
++pub trait Scale: Ordered {
++    fn scale(self, by: f64) -> Self;
++    fn to_f64(self) -> f64;
++}
++
++// ───────────────────────────── B, stage one ────────────────────────────────
++
++/// The Boolean semiring. `Ival<B>` is stage one's `Verdict`, with `lo` the
++/// `must` bound and `hi` the `may` bound, and Obligation `ob:unit` says the
++/// graded machinery over `B` reproduces the crisp checker exactly.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub struct B(pub bool);
++
++impl Semiring for B {
++    const ZERO: B = B(false);
++    const ONE: B = B(true);
++    fn add(self, other: B) -> B {
++        B(self.0 || other.0)
++    }
++    fn mul(self, other: B) -> B {
++        B(self.0 && other.0)
++    }
++}
++
++impl Ordered for B {
++    const TOP: B = B(true);
++    fn le(self, other: B) -> bool {
++        !self.0 || other.0
++    }
++}
++
++impl Scale for B {
++    /// The `Crisp` discipline does not consume rates, so this is never
++    /// reached in a well-formed resolution; identity is the only reading
++    /// under which a stray call would be harmless.
++    fn scale(self, _by: f64) -> B {
++        self
++    }
++    fn to_f64(self) -> f64 {
++        if self.0 {
++            1.0
++        } else {
++            0.0
++        }
++    }
++}
++
++// ──────────────────────────── R≥0, the rates ───────────────────────────────
++
++/// The non-negative reals. Decision G4: values here are **rates, with time
++/// units**, not a dimensionless jump-chain weight.
++#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
++pub struct R(pub f64);
++
++impl R {
++    /// Refuses negatives, NaN, and (for values, as opposed to `TOP`)
++    /// infinities.
++    pub fn new(v: f64) -> Option<R> {
++        if v.is_finite() && v >= 0.0 {
++            Some(R(v))
++        } else {
++            None
++        }
++    }
++}
++
++impl Semiring for R {
++    const ZERO: R = R(0.0);
++    const ONE: R = R(1.0);
++    fn add(self, other: R) -> R {
++        R(self.0 + other.0)
++    }
++    fn mul(self, other: R) -> R {
++        R(self.0 * other.0)
++    }
++    fn is_zero(self) -> bool {
++        self.0 == 0.0
++    }
++}
++
++impl Ordered for R {
++    const TOP: R = R(f64::INFINITY);
++    fn le(self, other: R) -> bool {
++        self.0 <= other.0
++    }
++}
++
++impl Scale for R {
++    fn scale(self, by: f64) -> R {
++        R(self.0 * by)
++    }
++    fn to_f64(self) -> f64 {
++        self.0
++    }
++}
++
++// ────────────────────────── C, and what it lacks ───────────────────────────
++
++/// The complex numbers. A commutative semiring, and **not** [`Ordered`].
++///
++/// `Cx` has additive inverses, which is what interference is
++/// (`prin:or`: a false disjunction with true disjuncts) and which is why
++/// support adequacy fails here while it is exact over `ℝ≥0`.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Cx {
++    pub re: f64,
++    pub im: f64,
++}
++
++impl Cx {
++    pub fn new(re: f64, im: f64) -> Cx {
++        Cx { re, im }
++    }
++    /// `|z|²` — the interpretation map `λ(z)`, per the weighted-GSLT note.
++    pub fn born(self) -> f64 {
++        self.re * self.re + self.im * self.im
++    }
++}
++
++impl Semiring for Cx {
++    const ZERO: Cx = Cx { re: 0.0, im: 0.0 };
++    const ONE: Cx = Cx { re: 1.0, im: 0.0 };
++    fn add(self, o: Cx) -> Cx {
++        Cx { re: self.re + o.re, im: self.im + o.im }
++    }
++    fn mul(self, o: Cx) -> Cx {
++        Cx {
++            re: self.re * o.re - self.im * o.im,
++            im: self.re * o.im + self.im * o.re,
++        }
++    }
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-grade/tests/obligations.rs b/Softwhere/f1r3ware/crates/fw-grade/tests/obligations.rs
+new file mode 100644
+index 0000000..a29efcb
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-grade/tests/obligations.rs
+@@ -0,0 +1,433 @@
++//! The layer-two obligations, tracked against the development plan's §7.
++
++use fw_grade::*;
++
++fn c(recv: usize, data: Vec<Datum>, linear: bool, site: u64) -> Cand {
++    Cand { recv, data, linear, site: SiteKey(site) }
++}
++
++fn r(v: f64) -> Ival<R> {
++    Ival::exact(R(v))
++}
++
++// ─────────────────────────────── ob:peek ───────────────────────────────────
++
++#[test]
++fn ob_peek_two_peeks_of_one_datum_are_compatible() {
++    let a = c(0, vec![Datum::peeked(0)], true, 1);
++    let b = c(1, vec![Datum::peeked(0)], true, 1);
++    // They touch a common datum, so they land in one component...
++    assert!(conflicts(&a, &b));
++    // ...but nothing stops them firing together.
++    assert!(compatible(&a, &b));
++}
++
++#[test]
++fn ob_peek_a_peek_and_a_consume_are_compatible() {
++    let peeker = c(0, vec![Datum::peeked(0)], true, 1);
++    let eater = c(1, vec![Datum::consumed(0)], true, 1);
++    assert!(compatible(&peeker, &eater));
++    assert!(compatible(&eater, &peeker), "compatibility is symmetric as a relation");
++}
++
++#[test]
++fn ob_peek_two_consumes_of_one_datum_are_not() {
++    let x = c(0, vec![Datum::consumed(0)], true, 1);
++    let y = c(1, vec![Datum::consumed(0)], true, 1);
++    assert!(!compatible(&x, &y));
++}
++
++#[test]
++fn ob_peek_a_shared_linear_receipt_still_excludes() {
++    let x = c(0, vec![Datum::peeked(0)], true, 1);
++    let y = c(0, vec![Datum::peeked(1)], true, 1);
++    assert!(!compatible(&x, &y), "one linear receipt fires once, peek or not");
++    let px = c(0, vec![Datum::peeked(0)], false, 1);
++    let py = c(0, vec![Datum::peeked(1)], false, 1);
++    assert!(compatible(&px, &py), "a persistent receipt's firings are independent");
++}
++
++#[test]
++fn ob_peek_the_matching_admits_many_peeks_and_one_consume() {
++    // Three receipts on one datum: two peek, one consumes.
++    let con = Contention::new(vec![
++        c(0, vec![Datum::peeked(0)], true, 1),
++        c(1, vec![Datum::peeked(0)], true, 1),
++        c(2, vec![Datum::consumed(0)], true, 1),
++    ]);
++    assert_eq!(con.components.len(), 1, "datum sharing merges them");
++    let m = con.maximal_matchings(0);
++    assert_eq!(m, vec![vec![0, 1, 2]], "all three fire together");
++}
++
++#[test]
++fn ob_peek_components_stay_symmetric() {
++    // The union-find is unchanged: over-merging on datum sharing is safe
++    // because a component is a unit of contention, not a claim of exclusion.
++    let con = Contention::new(vec![
++        c(0, vec![Datum::peeked(0)], true, 1),
++        c(1, vec![Datum::consumed(0)], true, 1),
++        c(2, vec![Datum::consumed(1)], true, 1),
++    ]);
++    assert_eq!(con.components.len(), 2);
++}
++
++// ─────────────────────────── the v5 fixtures ───────────────────────────────
++
++#[test]
++fn the_four_contention_fixtures() {
++    // eq:race — one receipt, two data: two candidates, one component, two
++    // maximal matchings (each a singleton, since they share the receipt).
++    let race = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(0, vec![Datum::consumed(1)], true, 1),
++    ]);
++    assert_eq!(race.components.len(), 1);
++    assert_eq!(race.maximal_matchings(0).len(), 2);
++
++    // Review Fatal 3 — two receipts, one datum: two candidates, one
++    // component, two maximal matchings.
++    let fatal3 = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(0)], true, 1),
++    ]);
++    assert_eq!(fatal3.components.len(), 1);
++    assert_eq!(fatal3.maximal_matchings(0).len(), 2);
++
++    // Two independent races: two components, one matching each. Components
++    // tensor; they do not sum.
++    let indep = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(1)], true, 2),
++    ]);
++    assert_eq!(indep.components.len(), 2);
++    assert_eq!(indep.maximal_matchings(0).len(), 1);
++    assert_eq!(indep.maximal_matchings(1).len(), 1);
++}
++
++// ────────────────────────────── ob:discipline ──────────────────────────────
++
++#[test]
++fn ob_discipline_each_consumes_the_level_it_declares() {
++    // One receipt, two data, plus a second independent receipt on the same
++    // two data: enough that candidates and matchings differ in number.
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(0, vec![Datum::consumed(1)], true, 1),
++        c(1, vec![Datum::consumed(0)], false, 1),
++    ]);
++    let w = vec![r(1.0), r(1.0), r(1.0)];
++    let l = RateEnv::default();
++
++    let cands = resolve(Discipline::Stochastic, &l, &con, &w);
++    let n_alts: usize = cands.components.iter().map(|c| c.alts.len()).sum();
++    assert_eq!(n_alts, 3, "Candidates: one alternative per candidate");
++
++    let matchings = resolve(Discipline::Born, &l, &con, &w);
++    let n_m: usize = matchings.components.iter().map(|c| c.alts.len()).sum();
++    assert!(n_m < 3, "MaximalMatchings bundles concurrent firings");
++    assert!(matchings.components.iter().all(|c| c.alts.iter().all(|a| !a.members.is_empty())));
++}
++
++#[test]
++fn ob_discipline_the_table_is_what_the_plan_says() {
++    use fw_grade::discipline::{Alternatives, Normalise, Progress};
++    assert_eq!(Discipline::Crisp.alternatives(), Alternatives::Candidates);
++    assert_eq!(Discipline::Crisp.normalise(), Normalise::Nothing);
++    assert_eq!(Discipline::Stochastic.alternatives(), Alternatives::Candidates);
++    assert_eq!(Discipline::Stochastic.normalise(), Normalise::Nothing);
++    // The correction: the jump chain normalises GLOBALLY.
++    assert_eq!(Discipline::JumpChain.normalise(), Normalise::Global);
++    assert_eq!(Discipline::Born.alternatives(), Alternatives::MaximalMatchings);
++    assert_eq!(Discipline::Born.normalise(), Normalise::PerComponent);
++    assert_eq!(Discipline::Born.progress(), Progress::Maximal);
++
++    // Only Stochastic reads Λ.
++    assert!(Discipline::Stochastic.consumes_rates());
++    for d in [Discipline::Crisp, Discipline::JumpChain, Discipline::Born] {
++        assert!(!d.consumes_rates());
++    }
++    // Born has no proceed branch, because C has no order.
++    assert!(!Discipline::Born.has_proceed_branch());
++}
++
++// ───────────────────────────── ob:unit, ob:support ─────────────────────────
++
++#[test]
++fn ob_unit_a_boolean_clause_reproduces_stage_one() {
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(1)], true, 2),
++    ]);
++    // Verdict semantics: lo = must, hi = may.
++    let w = vec![Ival::exact(B(true)), Ival::exact(B(false))];
++    let res = resolve(Discipline::Crisp, &RateEnv::default(), &con, &w);
++    let enabled: Vec<usize> = res
++        .components
++        .iter()
++        .flat_map(|c| c.alts.iter())
++        .flat_map(|a| a.members.clone())
++        .collect();
++    assert_eq!(enabled, vec![0], "a false guard is present and cannot move");
++
++    // Unknown may fire but must not.
++    let u = Ival::<B>::unknown();
++    assert!(u.may_fire());
++    assert!(!u.must_fire());
++    assert!(!u.is_definite());
++}
++
++#[test]
++fn ob_support_graded_support_is_the_crisp_enabled_set() {
++    // The conservativity statement: a clause is enabled exactly when its
++    // value is non-zero, so the classical interpreter sees nothing of the
++    // value except whether it vanishes.
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(1)], true, 2),
++        c(2, vec![Datum::consumed(2)], true, 3),
++    ]);
++    let graded = vec![r(0.25), r(0.0), r(7.5)];
++    let crisp: Vec<Ival<B>> = graded
++        .iter()
++        .map(|v| Ival::exact(B(!v.is_zero())))
++        .collect();
++
++    let g = resolve(Discipline::Stochastic, &RateEnv::default(), &con, &graded);
++    let b = resolve(Discipline::Crisp, &RateEnv::default(), &con, &crisp);
++
++    fn members<V: Scale>(res: &Resolution<V>) -> Vec<usize> {
++        let mut v: Vec<usize> = res
++            .components
++            .iter()
++            .flat_map(|c| c.alts.iter())
++            .flat_map(|a| a.members.clone())
++            .collect();
++        v.sort();
++        v
++    }
++    assert_eq!(members(&g), members(&b));
++    assert_eq!(members(&g), vec![0, 2]);
++}
++
++// ──────────────────────────────── ob:clock ─────────────────────────────────
++
++#[test]
++fn ob_clock_a_uniform_lambda_is_a_choice_of_time_unit() {
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(1)], true, 2),
++        c(2, vec![Datum::consumed(2)], true, 3),
++    ]);
++    let w = vec![r(0.4), r(1.6), r(3.0)];
++    let l1 = RateEnv::uniform(1.0).unwrap();
++    let l7 = l1.scaled(7.0).unwrap();
++
++    let a = resolve(Discipline::Stochastic, &l1, &con, &w);
++    let b = resolve(Discipline::Stochastic, &l7, &con, &w);
++
++    // a0 scales exactly.
++    assert!((b.total.point() - 7.0 * a.total.point()).abs() < 1e-12);
++    // Every ratio is fixed, so the selection is unchanged for every draw.
++    for (ci, ai) in a.enumerate() {
++        let ra = a.alt(ci, ai).weight.point() / a.total.point();
++        let rb = b.alt(ci, ai).weight.point() / b.total.point();
++        assert!((ra - rb).abs() < 1e-12);
++    }
++}
++
++#[test]
++fn ob_clock_non_uniform_lambda_is_kinetics_and_does_change_ratios() {
++    // The negative control: without it, ob_clock would be vacuous.
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(1)], true, 2),
++    ]);
++    let w = vec![r(1.0), r(1.0)];
++    let flat = RateEnv::uniform(1.0).unwrap();
++    let kinetic = RateEnv::uniform(1.0).unwrap().with(SiteKey(2), 5.0).unwrap();
++    assert!(flat.is_uniform() && !kinetic.is_uniform());
++
++    let a = resolve(Discipline::Stochastic, &flat, &con, &w);
++    let b = resolve(Discipline::Stochastic, &kinetic, &con, &w);
++    let ra = a.alt(0, 0).weight.point() / a.total.point();
++    let rb = b.alt(0, 0).weight.point() / b.total.point();
++    assert!((ra - rb).abs() > 0.1);
++}
++
++#[test]
++fn a_rate_must_be_finite_and_strictly_positive() {
++    assert!(RateEnv::uniform(0.0).is_err());
++    assert!(RateEnv::uniform(-1.0).is_err());
++    assert!(RateEnv::uniform(f64::INFINITY).is_err());
++    assert!(RateEnv::uniform(f64::NAN).is_err());
++    assert!(RateEnv::uniform(1e-9).is_ok());
++}
++
++// ──────────────────── normalisation, per discipline ────────────────────────
++
++#[test]
++fn jumpchain_normalises_globally_and_stochastic_does_not() {
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(1)], true, 2),
++    ]);
++    let w = vec![r(3.0), r(1.0)];
++    let l = RateEnv::uniform(2.0).unwrap();
++
++    let s = resolve(Discipline::Stochastic, &l, &con, &w);
++    assert!((s.total.point() - 8.0).abs() < 1e-12, "a0 = 2*(3+1)");
++
++    let j = resolve(Discipline::JumpChain, &l, &con, &w);
++    assert!((j.total.point() - 1.0).abs() < 1e-12);
++    assert!((j.alt(0, 0).weight.point() - 0.75).abs() < 1e-12);
++    assert!((j.alt(1, 0).weight.point() - 0.25).abs() < 1e-12);
++
++    // Λ cancels under the jump chain, which is why it does not read Λ.
++    let j2 = resolve(Discipline::JumpChain, &RateEnv::uniform(9.0).unwrap(), &con, &w);
++    assert_eq!(j.alt(0, 0).weight, j2.alt(0, 0).weight);
++}
++
++#[test]
++fn born_completion_is_per_component() {
++    // Two components; each normalises to one, so the total is the number of
++    // components. Components tensor rather than summing, and the Born
++    // backend is what tensors them.
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(0, vec![Datum::consumed(1)], true, 1),
++        c(1, vec![Datum::consumed(2)], true, 2),
++    ]);
++    let w = vec![r(1.0), r(3.0), r(5.0)];
++    let res = resolve(Discipline::Born, &RateEnv::default(), &con, &w);
++    assert_eq!(res.components.len(), 2);
++    for comp in &res.components {
++        assert!((comp.total.point() - 1.0).abs() < 1e-12);
++    }
++}
++
++// ───────────────────────────── G2 and intervals ────────────────────────────
++
++#[test]
++fn g2_halts_and_names_the_site() {
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 11),
++        c(1, vec![Datum::consumed(1)], true, 22),
++    ]);
++    let w = vec![r(1.0), Ival::<R>::unknown()];
++    let l = RateEnv::default();
++
++    match elaborate(Discipline::Stochastic, &l, &con, &w, ProceedPolicy::Ask) {
++        Elaboration::Query(q) => {
++            assert_eq!(q.len(), 1);
++            assert_eq!(q[0].cand, 1);
++            assert_eq!(q[0].site, SiteKey(22));
++            // No finite upper bound: an ungrounded guard bounds no
++            // propensity at all.
++            assert_eq!(q[0].reason, Reason::Ungrounded);
++        }
++        other => panic!("expected a query, got {:?}", other),
++    }
++
++    assert!(matches!(
++        elaborate(Discipline::Stochastic, &l, &con, &w, ProceedPolicy::Refuse),
++        Elaboration::Refused(_)
++    ));
++    assert!(matches!(
++        elaborate(Discipline::Stochastic, &l, &con, &w, ProceedPolicy::Interval),
++        Elaboration::Ready(_)
++    ));
++}
++
++#[test]
++fn g2_a_definite_elaboration_never_asks() {
++    let con = Contention::new(vec![c(0, vec![Datum::consumed(0)], true, 1)]);
++    let w = vec![r(2.0)];
++    assert!(matches!(
++        elaborate(
++            Discipline::Stochastic,
++            &RateEnv::default(),
++            &con,
++            &w,
++            ProceedPolicy::Ask
++        ),
++        Elaboration::Ready(_)
++    ));
++}
++
++#[test]
++fn ob_mono_intervals_shrink_with_budget() {
++    // A ladder of refinements: each is at least as informative as the last,
++    // and the definite value is the most informative of all.
++    let ladder = [
++        Ival::<R>::unknown(),
++        Ival { lo: R(0.0), hi: R(4.0) },
++        Ival { lo: R(1.0), hi: R(3.0) },
++        Ival::exact(R(2.0)),
++    ];
++    for w in ladder.windows(2) {
++        assert!(w[1].refines(w[0]), "{:?} should refine {:?}", w[1], w[0]);
++        assert!(!w[0].refines(w[1]));
++        assert!(w[0].is_wellformed() && w[1].is_wellformed());
++    }
++}
++
++#[test]
++fn interval_semantics_widens_rather_than_inventing_mass() {
++    let con = Contention::new(vec![
++        c(0, vec![Datum::consumed(0)], true, 1),
++        c(1, vec![Datum::consumed(1)], true, 2),
++    ]);
++    let w = vec![r(1.0), Ival { lo: R(0.0), hi: R(4.0) }];
++    let res = resolve(Discipline::JumpChain, &RateEnv::default(), &con, &w);
++    // The definite branch's share is between 1/5 and 1/1.
++    let a = res.alt(0, 0).weight;
++    assert!((a.lo.0 - 0.2).abs() < 1e-12, "lo = 1/(1+4)");
++    assert!((a.hi.0 - 1.0).abs() < 1e-12, "hi = 1/(1+0)");
++    // Sampling takes the lower bound, so mass is never invented.
++    assert!((a.point() - 0.2).abs() < 1e-12);
++}
++
++// ─────────────────────────── the algebra itself ────────────────────────────
++
++#[test]
++fn the_semiring_laws_hold_on_both_instances() {
++    let vs = [R(0.0), R(1.0), R(0.5), R(3.25), R(7.0)];
++    for &a in &vs {
++        assert_eq!(a.add(R::ZERO), a);
++        assert_eq!(a.mul(R::ONE), a);
++        assert_eq!(a.mul(R::ZERO), R::ZERO);
++        for &b in &vs {
++            assert_eq!(a.add(b), b.add(a));
++            assert_eq!(a.mul(b), b.mul(a));
++            for &c in &vs {
++                assert_eq!(a.add(b).add(c), a.add(b.add(c)));
++                assert_eq!(a.mul(b).mul(c), a.mul(b.mul(c)));
++                assert_eq!(a.mul(b.add(c)), a.mul(b).add(a.mul(c)));
++            }
++        }
++    }
++    for &a in &[B(false), B(true)] {
++        assert_eq!(a.add(B::ZERO), a);
++        assert_eq!(a.mul(B::ONE), a);
++        assert_eq!(a.mul(B::ZERO), B::ZERO);
++    }
++}
++
++#[test]
++fn interference_needs_additive_inverses_and_only_c_has_them() {
++    // prin:or — a false disjunction with true disjuncts. Over R≥0 this
++    // cannot happen, which is support adequacy; over C it is the point.
++    let z = Cx::new(1.0, 0.0);
++    let minus_z = Cx::new(-1.0, 0.0);
++    assert!(!z.born().eq(&0.0) && !minus_z.born().eq(&0.0));
++    assert_eq!(z.add(minus_z), Cx::ZERO);
++
++    for i in 1..50 {
++        for j in 1..50 {
++            let a = R(i as f64 / 10.0);
++            let b = R(j as f64 / 10.0);
++            assert!(!a.add(b).is_zero(), "no cancellation over the reals");
++        }
++    }
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-logic/src/lib.rs b/Softwhere/f1r3ware/crates/fw-logic/src/lib.rs
+index 8703945..9861932 100644
+--- a/Softwhere/f1r3ware/crates/fw-logic/src/lib.rs
++++ b/Softwhere/f1r3ware/crates/fw-logic/src/lib.rs
+@@ -93,8 +93,8 @@ pub fn is_stratified(a: &Arena, t: TermId) -> bool {
+ fn comp_stratified(a: &Arena, c: &Comp) -> bool {
+     match c {
+         Comp::Send { subj, payload } => name_stratified(a, subj) && is_stratified(a, *payload),
+-        Comp::Recv { subjs, guard, body, .. } => {
+-            subjs.iter().all(|n| name_stratified(a, n))
++        Comp::Recv { binds, guard, body, .. } => {
++            binds.iter().all(|b| name_stratified(a, &b.subj))
+                 && stratum(a, *guard).is_some()
+                 && is_stratified(a, *body)
+         }
+diff --git a/Softwhere/f1r3ware/crates/fw-lts/src/lib.rs b/Softwhere/f1r3ware/crates/fw-lts/src/lib.rs
+index e828a59..37817b7 100644
+--- a/Softwhere/f1r3ware/crates/fw-lts/src/lib.rs
++++ b/Softwhere/f1r3ware/crates/fw-lts/src/lib.rs
+@@ -31,8 +31,12 @@ pub struct Candidate {
+     /// Index of the receipt component in the (revealed) term.
+     pub recv: usize,
+     /// Indices of the message components, one per pattern, in pattern order.
+-    /// Injective by construction.
++    /// Injective by construction. Injectivity is unaffected by peek: what
++    /// peek drops is the *removal*, not the assignment.
+     pub data: Vec<usize>,
++    /// Parallel to `data`: whether that pattern peeks rather than consumes.
++    /// Decision G3.
++    pub peeked: Vec<bool>,
+     /// The induced substitution `σ = {@S1/y1, …, @Sm/ym}`.
+     pub args: Vec<Name>,
+     /// Whether the receipt is linear. Persistent receipts do not conflict
+@@ -42,6 +46,20 @@ pub struct Candidate {
+     pub linear: bool,
+ }
+ 
++impl Candidate {
++    /// The data this candidate **removes** when it fires. Peeked data are
++    /// read and left in place, which is what restores `rem:plastic` under
++    /// the redex frame.
++    pub fn consumed(&self) -> Vec<usize> {
++        self.data
++            .iter()
++            .zip(self.peeked.iter())
++            .filter(|(_, p)| !**p)
++            .map(|(d, _)| *d)
++            .collect()
++    }
++}
++
+ /// Enumerate every candidate in a term.
+ ///
+ /// The inner loop is the injective-assignment enumerator: one datum per
+@@ -51,14 +69,15 @@ pub fn candidates(a: &Arena, t: TermId) -> Vec<Candidate> {
+     let comps = a.comps(t);
+     let mut out = Vec::new();
+     for (ri, rc) in comps.iter().enumerate() {
+-        let (arrow, subjs) = match rc {
+-            Comp::Recv { arrow, subjs, .. } => (*arrow, subjs.clone()),
++        let (arrow, binds) = match rc {
++            Comp::Recv { arrow, binds, .. } => (*arrow, binds.clone()),
+             _ => continue,
+         };
+         // Per pattern, the messages whose subject is name-equivalent.
+-        let groups: Vec<Vec<usize>> = subjs
++        let groups: Vec<Vec<usize>> = binds
+             .iter()
+-            .map(|x| {
++            .map(|b| {
++                let x = &b.subj;
+                 comps
+                     .iter()
+                     .enumerate()
+@@ -82,6 +101,7 @@ pub fn candidates(a: &Arena, t: TermId) -> Vec<Candidate> {
+             out.push(Candidate {
+                 recv: ri,
+                 data: pick.to_vec(),
++                peeked: binds.iter().map(|b| b.peek).collect(),
+                 args,
+                 linear: arrow.is_linear(),
+             });
+@@ -144,12 +164,27 @@ fn enumerate_injective(
+ /// sense — two events that cannot both occur — which is the *good* case,
+ /// the one the Born rule resolves. It is not the erasure case.
+ pub fn conflicts(x: &Candidate, y: &Candidate) -> bool {
+-    if x.recv == y.recv && x.linear {
++    if x.recv == y.recv && x.linear && y.linear {
+         return true;
+     }
+     x.data.iter().any(|d| y.data.contains(d))
+ }
+ 
++/// Whether two candidates may appear in **one matching**.
++///
++/// Decision G3's asymmetry lives here and only here. Two peeks of a datum do
++/// not exclude one another; a peek and a consume do, in one direction; two
++/// consumes do. [`conflicts`] stays symmetric so that
++/// [`conflict_components`]' union-find is unchanged — over-merging is safe
++/// there, because a component is a unit of contention and not a claim of
++/// exclusion.
++pub fn compatible(x: &Candidate, y: &Candidate) -> bool {
++    if x.recv == y.recv && x.linear && y.linear {
++        return false;
++    }
++    !x.consumed().iter().any(|d| y.consumed().contains(d))
++}
++
+ /// Partition candidates into conflict components. Components are
+ /// *concurrent*: both fire. They tensor; they do not sum. Summing them as
+ /// alternatives is the deeper of the two bugs the v5 analysis found.
+@@ -205,9 +240,12 @@ pub fn maximal_matchings(cands: &[Candidate], component: &[usize]) -> Vec<Vec<us
+         out: &mut Vec<Vec<usize>>,
+     ) {
+         if i == comp.len() {
+-            // Maximal: nothing outside `cur` could be added.
++            // Maximal: nothing outside `cur` could be added. The test is
++            // `compatible`, not `conflicts` — a component over-merges on
++            // datum sharing, and a maximal matching may hold many peeks of
++            // one datum alongside at most one consume of it.
+             let maximal = comp.iter().all(|&c| {
+-                cur.contains(&c) || cur.iter().any(|&s| conflicts(&cands[s], &cands[c]))
++                cur.contains(&c) || cur.iter().any(|&s| !compatible(&cands[s], &cands[c]))
+             });
+             if maximal && !cur.is_empty() {
+                 out.push(cur.clone());
+@@ -215,7 +253,7 @@ pub fn maximal_matchings(cands: &[Candidate], component: &[usize]) -> Vec<Vec<us
+             return;
+         }
+         let c = comp[i];
+-        if cur.iter().all(|&s| !conflicts(&cands[s], &cands[c])) {
++        if cur.iter().all(|&s| compatible(&cands[s], &cands[c])) {
+             cur.push(c);
+             rec(cands, comp, i + 1, cur, out);
+             cur.pop();
+@@ -262,10 +300,11 @@ pub fn fire(a: &mut Arena, t: TermId, c: &Candidate) -> TermId {
+         Comp::Recv { arrow, body, .. } => (*arrow, *body),
+         _ => unreachable!(),
+     };
++    let consumed = c.consumed();
+     let mut rest: Vec<Comp> = Vec::new();
+     for (i, comp) in comps.iter().enumerate() {
+-        if c.data.contains(&i) {
+-            continue; // the datum is consumed
++        if consumed.contains(&i) {
++            continue; // the datum is consumed; a peeked one is not
+         }
+         if i == c.recv && arrow.is_linear() {
+             continue; // the linear receipt is consumed
+diff --git a/Softwhere/f1r3ware/crates/fw-parse/src/lib.rs b/Softwhere/f1r3ware/crates/fw-parse/src/lib.rs
+index 55c6167..35a1e1a 100644
+--- a/Softwhere/f1r3ware/crates/fw-parse/src/lib.rs
++++ b/Softwhere/f1r3ware/crates/fw-parse/src/lib.rs
+@@ -14,7 +14,7 @@
+ 
+ use std::collections::HashMap;
+ 
+-use fw_arena::{Arena, Arrow, Cmp, Comp, Form, FormId, Name, Ns, NsId, TermId};
++use fw_arena::{Arena, Arrow, Bind, Cmp, Comp, Form, FormId, Name, Ns, NsId, TermId};
+ 
+ // ─────────────────────────────── tokens ────────────────────────────────────
+ 
+@@ -264,24 +264,26 @@ impl Front {
+     fn receipt(&mut self, a: &mut Arena) -> Result<TermId, String> {
+         self.expect_sym("(")?;
+         let mut vars = Vec::new();
+-        let mut subjs = Vec::new();
++        let mut binds: Vec<Bind> = Vec::new();
+         let mut arrow: Option<Arrow> = None;
+         loop {
+             let y = self.expect_ident()?;
+-            if self.eat_sym("<<-") {
+-                return Err(
+-                    "peek receipts `<<-` are out of scope for this revision: a peek does \
+-                     not consume its datum, so Definition 5.1's injective assignment and \
+-                     Definition 6.5's marking both need a case (Q6)"
+-                        .into(),
+-                );
+-            }
+-            let ar = if self.eat_sym("<-") {
++            // Decision G3: `<<-` peeks. A peek does not consume its datum,
++            // so Definition 5.1's injective assignment still holds — the
++            // assignment is injective, the *removal* is what peek drops.
++            // Peek is orthogonal to the receipt's arrow: `<<-` binds
++            // linearly and does not consume, and it composes with a
++            // persistent receipt on another pattern of the same group.
++            let mut peek = false;
++            let ar = if self.eat_sym("<<-") {
++                peek = true;
++                Arrow::Linear
++            } else if self.eat_sym("<-") {
+                 Arrow::Linear
+             } else if self.eat_sym("<=") {
+                 Arrow::Persistent
+             } else {
+-                return Err("expected `<-` or `<=` in a receipt".into());
++                return Err("expected `<-`, `<<-` or `<=` in a receipt".into());
+             };
+             // Subjects are outside the binder, so they are resolved before
+             // the block is pushed.
+@@ -289,15 +291,20 @@ impl Front {
+             // Definition 3.1 carries one arrow metavariable per receipt,
+             // and Definition 5.3 branches on it, so a group is uniformly
+             // linear or uniformly persistent.
+-            match arrow {
+-                None => arrow = Some(ar),
+-                Some(prev) if prev != ar => {
+-                    return Err("a receipt group must use one arrow throughout".into())
++            // A peek does not commit the group's arrow: peek is a property
++            // of the datum, persistence of the receipt, and they are
++            // independent.
++            if !peek {
++                match arrow {
++                    None => arrow = Some(ar),
++                    Some(prev) if prev != ar => {
++                        return Err("a receipt group must use one arrow throughout".into())
++                    }
++                    _ => {}
+                 }
+-                _ => {}
+             }
+             vars.push(y);
+-            subjs.push(x);
++            binds.push(Bind { subj: x, peek });
+             if !self.eat_sym("&") {
+                 break;
+             }
+@@ -315,7 +322,7 @@ impl Front {
+         let body = self.term(a)?;
+         self.expect_sym("}")?;
+         self.blocks.pop();
+-        Ok(a.recv(arrow, subjs, guard, body))
++        Ok(a.recv(arrow, binds, guard, body))
+     }
+ 
+     fn name(&mut self, a: &mut Arena) -> Result<Name, String> {
+@@ -556,15 +563,18 @@ fn print_comp(a: &Arena, c: &Comp) -> String {
+         Comp::Send { subj, payload } => {
+             format!("{}!({})", print_name(a, subj), print_term(a, *payload))
+         }
+-        Comp::Recv { arrow, subjs, guard, body } => {
++        Comp::Recv { arrow, binds, guard, body } => {
+             let arr = if arrow.is_linear() { "<-" } else { "<=" };
+-            let binds = subjs
++            let shown = binds
+                 .iter()
+                 .enumerate()
+-                .map(|(i, x)| format!("y{} {} {}", i, arr, print_name(a, x)))
++                .map(|(i, b)| {
++                    let a2 = if b.peek { "<<-" } else { arr };
++                    format!("y{} {} {}", i, a2, print_name(a, &b.subj))
++                })
+                 .collect::<Vec<_>>()
+                 .join(" & ");
+-            format!("for({} where {}){{{}}}", binds, print_form(a, *guard), print_term(a, *body))
++            format!("for({} where {}){{{}}}", shown, print_form(a, *guard), print_term(a, *body))
+         }
+         Comp::Drop(n) => format!("*{}", print_name(a, n)),
+         Comp::New { count, body } => {
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/Cargo.toml b/Softwhere/f1r3ware/crates/fw-sim/Cargo.toml
+new file mode 100644
+index 0000000..987745e
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/Cargo.toml
+@@ -0,0 +1,16 @@
++[package]
++name = "fw-sim"
++version = "0.1.0"
++edition = "2021"
++rust-version = "1.75"
++description = "Layer three of F1R3Ware stage two: trajectories, one implementation per backend."
++
++[dependencies]
++fw-grade = { path = "../fw-grade" }
++fw-arena = { path = "../fw-arena" }
++fw-lts = { path = "../fw-lts" }
++fw-check = { path = "../fw-check" }
++fw-logic = { path = "../fw-logic" }
++
++[dev-dependencies]
++fw-parse = { path = "../fw-parse" }
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/src/adapter.rs b/Softwhere/f1r3ware/crates/fw-sim/src/adapter.rs
+new file mode 100644
+index 0000000..46d6c4b
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/src/adapter.rs
+@@ -0,0 +1,193 @@
++//! The adapter: layer three over the real F1R3Ware term machinery.
++//!
++//! `fw-grade` deliberately knows nothing about the arena — layer two's
++//! arithmetic needs candidate *indices* and clause *values*, never terms. This
++//! module is the whole of the wiring, and its size is the argument for that
++//! split.
++//!
++//! **What the clause logic is at this stage.** The graded formula sort ψ is
++//! Phase G1; until it lands, the adapter wraps the *crisp* guard, which is the
++//! development plan's `ExprGuard`: a candidate's value is the site's declared
++//! weight when the guard is definitely true, zero when it is definitely false,
++//! and an interval when the checker returns unknown. That is enough to run
++//! every obligation in this file against the real evaluator, and it is exactly
++//! the shape `ob:agree` needs a graded counterpart of.
++
++use std::collections::HashMap;
++
++use fw_arena::{Arena, Budget, TermId};
++use fw_check::Checker;
++use fw_grade::{Cand, Contention, Datum, Ival, SiteKey, R};
++use fw_lts::{candidates, redex, reveal, Candidate, Enabled};
++
++use crate::run::System;
++
++/// How a site's weight is declared. Keyed the way `Λ` is keyed, so that a
++/// single table serves both the clause and the rate environment.
++pub type Weights = HashMap<SiteKey, f64>;
++
++/// A term, its revealed form, and the candidates over it.
++///
++/// The reveal has to be memoised: `Arena::open_new` mints fresh atoms, so
++/// revealing twice gives two different flat terms and the candidate indices
++/// stop corresponding. Caching by the sealed `TermId` is what keeps
++/// `contention`, `weight` and `fire` talking about the same objects.
++struct Revealed {
++    flat: TermId,
++    atoms: Vec<u32>,
++    cands: Vec<Candidate>,
++}
++
++pub struct RhoSystem {
++    pub arena: Arena,
++    pub budget: Budget,
++    /// The declared weight per site. A site absent from the table takes
++    /// `default_weight`.
++    pub weights: Weights,
++    pub default_weight: f64,
++    cache: HashMap<TermId, Revealed>,
++}
++
++impl RhoSystem {
++    pub fn new(arena: Arena, budget: Budget) -> RhoSystem {
++        RhoSystem {
++            arena,
++            budget,
++            weights: Weights::new(),
++            default_weight: 1.0,
++            cache: HashMap::new(),
++        }
++    }
++
++    pub fn weigh(mut self, site: SiteKey, w: f64) -> RhoSystem {
++        self.weights.insert(site, w);
++        self
++    }
++
++    /// The site of a candidate: its receipt occurrence in the revealed term.
++    ///
++    /// In the checker proper this is the namespace formula `@φ` satisfied by
++    /// the receipt's subject; an occurrence index is the stage-one stand-in
++    /// and is stable within a step, which is all resolution needs.
++    fn site_of(c: &Candidate) -> SiteKey {
++        SiteKey(c.recv as u64)
++    }
++
++    fn prepare(&mut self, t: TermId) -> &Revealed {
++        if !self.cache.contains_key(&t) {
++            let (flat, atoms) = reveal(&mut self.arena, t);
++            let cands = candidates(&self.arena, flat);
++            self.cache.insert(t, Revealed { flat, atoms, cands });
++        }
++        self.cache.get(&t).unwrap()
++    }
++}
++
++/// The stage-one clause logic, wrapped so that grading has something to read.
++struct Crisp<'a> {
++    checker: &'a mut Checker,
++}
++
++impl<'a> Enabled for Crisp<'a> {
++    fn enabled(
++        &mut self,
++        a: &mut Arena,
++        frame: TermId,
++        guard: fw_arena::FormId,
++    ) -> fw_arena::Verdict {
++        self.checker.check(a, frame, guard).verdict
++    }
++}
++
++impl System for RhoSystem {
++    type State = TermId;
++    type Value = R;
++
++    fn contention(&mut self, state: &TermId) -> Contention {
++        let cands = self.prepare(*state).cands.clone();
++        Contention::new(
++            cands
++                .iter()
++                .map(|c| Cand {
++                    recv: c.recv,
++                    data: c
++                        .data
++                        .iter()
++                        .zip(c.peeked.iter())
++                        .map(|(&idx, &peeked)| Datum { idx, peeked })
++                        .collect(),
++                    linear: c.linear,
++                    site: RhoSystem::site_of(c),
++                })
++                .collect(),
++        )
++    }
++
++    fn weight(&mut self, state: &TermId, cand: &Cand) -> Ival<R> {
++        let (flat, lts) = {
++            let r = self.prepare(*state);
++            (r.flat, r.cands.clone())
++        };
++        // `cand` came from `contention`, so the index is the position in the
++        // same candidate vector.
++        let idx = lts
++            .iter()
++            .position(|c| {
++                c.recv == cand.recv
++                    && c.data.len() == cand.data.len()
++                    && c.data.iter().zip(cand.data.iter()).all(|(d, e)| *d == e.idx)
++            })
++            .expect("candidate not from this state's contention");
++        let c = &lts[idx];
++        let frame = redex(&mut self.arena, flat, c);
++        let guard = fw_lts::closed_guard(&mut self.arena, flat, c);
++        let mut checker = Checker::new(self.budget);
++        let v = checker.check(&mut self.arena, frame, guard).verdict;
++        let w = *self.weights.get(&cand.site).unwrap_or(&self.default_weight);
++        // `rem:oneslot`: the gate is the support of the value. A definite
++        // false is a component that is present and cannot move; an unknown is
++        // Decision G2's query point.
++        match (v.must, v.may) {
++            (true, true) => Ival::exact(R(w)),
++            (false, false) => Ival::exact(R(0.0)),
++            _ => Ival { lo: R(0.0), hi: R(w) },
++        }
++    }
++
++    fn fire(&mut self, state: &TermId, cand: &Cand) -> TermId {
++        let (flat, atoms, lts) = {
++            let r = self.prepare(*state);
++            (r.flat, r.atoms.clone(), r.cands.clone())
++        };
++        let idx = lts
++            .iter()
++            .position(|c| {
++                c.recv == cand.recv
++                    && c.data.iter().zip(cand.data.iter()).all(|(d, e)| *d == e.idx)
++            })
++            .expect("candidate not from this state's contention");
++        let next = fw_lts::fire(&mut self.arena, flat, &lts[idx]);
++        self.arena.seal(next, &atoms)
++    }
++}
++
++/// `ob:agree`'s graded counterpart, as a function rather than a comment: the
++/// set of candidates carrying non-zero weight is the set the crisp transition
++/// relation offers.
++pub fn crisp_enabled(sys: &mut RhoSystem, state: TermId) -> Vec<usize> {
++    let (flat, lts) = {
++        let r = sys.prepare(state);
++        (r.flat, r.cands.clone())
++    };
++    let mut checker = Checker::new(sys.budget);
++    let mut out = Vec::new();
++    for (i, c) in lts.iter().enumerate() {
++        let frame = redex(&mut sys.arena, flat, c);
++        let guard = fw_lts::closed_guard(&mut sys.arena, flat, c);
++        let mut e = Crisp { checker: &mut checker };
++        if e.enabled(&mut sys.arena, frame, guard).may {
++            out.push(i);
++        }
++    }
++    out
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/src/lib.rs b/Softwhere/f1r3ware/crates/fw-sim/src/lib.rs
+new file mode 100644
+index 0000000..c66e615
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/src/lib.rs
+@@ -0,0 +1,15 @@
++//! `fw-sim` — layer three of F1R3Ware stage two: trajectories.
++//!
++//! Three of the four backends are here. `Born` is not: it steps a vector over
++//! configurations rather than a term, so it shares layers one and two and
++//! nothing else, and it is Phase G6.
++
++pub mod adapter;
++pub mod pln;
++pub mod rng;
++pub mod run;
++
++pub use adapter::{crisp_enabled, RhoSystem};
++pub use pln::{Belief, Beliefs};
++pub use rng::Rng;
++pub use run::{successors, Halt, Run, Sim, Step, System};
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/src/pln.rs b/Softwhere/f1r3ware/crates/fw-sim/src/pln.rs
+new file mode 100644
+index 0000000..ba529f7
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/src/pln.rs
+@@ -0,0 +1,132 @@
++//! Decision G1. A PLN truth value is **not** a two-dimensional value.
++//!
++//! It is a one-dimensional value — the power `s·c`, which is what resolution
++//! consumes — together with the *metric* at that point, which is the Fisher
++//! information and which is the evidence count in disguise. Grading resolves;
++//! the metric learns.
++//!
++//! So PLN is not a fourth discipline at layer two. It is `Stochastic`,
++//! verbatim, plus this module at layer three. Four backends, three
++//! disciplines, and the PLN backend inherits the SSA stepper rather than
++//! duplicating it.
++//!
++//! Two consequences that fall out rather than being engineered:
++//!
++//! * **Revision is a natural-gradient step**, with unit step size and the
++//!   Fisher information evaluated at the *posterior* count. Verified to
++//!   floating-point in `ob_natgrad`.
++//! * **The step is implicit** (proximal / backward Euler), hence
++//!   unconditionally stable: it is a convex combination, so it cannot leave
++//!   `[0,1]` for any observation. Explicit ascent on the same objective can,
++//!   and does.
++
++use fw_grade::SiteKey;
++use std::collections::BTreeMap;
++
++/// A PLN truth value plus its evidence count.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Belief {
++    pub s: f64,
++    /// Observations seen. The *effective* count adds the prior `k`.
++    pub n: f64,
++    /// The personality parameter: prior evidence, hence the step-size
++    /// schedule `η_j = 1/(j+k)`.
++    ///
++    /// Every `k > 0` satisfies the Robbins–Monro conditions, so `k` is a
++    /// *transient* parameter, not a convergence parameter — an immortal
++    /// learner is indifferent to it, and only mortality can price it.
++    pub k: f64,
++}
++
++impl Belief {
++    pub fn new(s: f64, k: f64) -> Belief {
++        assert!(k > 0.0, "a zero prior count is the bootstrap trap");
++        Belief { s, n: 0.0, k }
++    }
++
++    /// Effective evidence, prior included.
++    pub fn evidence(&self) -> f64 {
++        self.n + self.k
++    }
++
++    /// `c = m/(m+k)` on the effective count.
++    pub fn confidence(&self) -> f64 {
++        let m = self.evidence();
++        m / (m + self.k)
++    }
++
++    /// What resolution consumes: one number.
++    pub fn power(&self) -> f64 {
++        self.s * self.confidence()
++    }
++
++    /// The implicit step size at the current point, `1/(m+1)`.
++    pub fn step_size(&self) -> f64 {
++        1.0 / (self.evidence() + 1.0)
++    }
++
++    /// Revision. `s' = (s·m + x)/(m+1)`, a convex combination of `s` and `x`.
++    pub fn revise(&mut self, x: f64) {
++        let m = self.evidence();
++        self.s = (self.s * m + x) / (m + 1.0);
++        self.n += 1.0;
++    }
++
++    /// The naive step, for the negative control: ascent on the Bernoulli
++    /// log-likelihood without the metric. Provided so that `ob_natgrad`'s
++    /// claim is not vacuous.
++    pub fn naive_delta(&self, x: f64) -> f64 {
++        (x - self.s) / (self.s * (1.0 - self.s))
++    }
++
++    /// Natural-gradient ascent with the Fisher information evaluated at
++    /// `at_count`. `I(s) = m/(s(1-s))`, so the step is `(x-s)/m`.
++    pub fn natgrad_delta(&self, x: f64, at_count: f64) -> f64 {
++        let fisher = at_count / (self.s * (1.0 - self.s));
++        self.naive_delta(x) / fisher
++    }
++}
++
++/// The learner's fibre: one belief per site.
++///
++/// A belief is a message on a channel in the calculus proper, which is why
++/// `rem:plastic` needs no update function — and, under Decision G3, why it can
++/// be read by a peek without being consumed.
++#[derive(Clone, Debug, Default)]
++pub struct Beliefs {
++    map: BTreeMap<SiteKey, Belief>,
++    /// Per-parameter running total: the eligibility trace. Nothing here
++    /// requires a backward pass over the reduction graph, and nothing
++    /// requires the graph to be retained.
++    pub trace: BTreeMap<SiteKey, f64>,
++}
++
++impl Beliefs {
++    pub fn new() -> Beliefs {
++        Beliefs::default()
++    }
++
++    pub fn install(&mut self, site: SiteKey, b: Belief) {
++        self.map.insert(site, b);
++    }
++
++    pub fn get(&self, site: SiteKey) -> Option<&Belief> {
++        self.map.get(&site)
++    }
++
++    /// The propensity contributed by a site's belief: dimensionless, because
++    /// Decision G6 puts the rate in `Λ` and `prin:metric` wants the clause to
++    /// stay a power.
++    pub fn power(&self, site: SiteKey) -> f64 {
++        self.map.get(&site).map(|b| b.power()).unwrap_or(0.0)
++    }
++
++    /// One observation, and the trace entry it leaves behind.
++    pub fn observe(&mut self, site: SiteKey, x: f64) {
++        if let Some(b) = self.map.get_mut(&site) {
++            let before = b.s;
++            b.revise(x);
++            *self.trace.entry(site).or_insert(0.0) += b.s - before;
++        }
++    }
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/src/rng.rs b/Softwhere/f1r3ware/crates/fw-sim/src/rng.rs
+new file mode 100644
+index 0000000..676dd02
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/src/rng.rs
+@@ -0,0 +1,36 @@
++//! A deterministic PRNG, std-only.
++//!
++//! Determinism is not a convenience here, it is what makes Obligations
++//! `ob:clock` and `ob:jump` statements about *identical sequences* rather than
++//! about distributions: two runs from one seed draw the same numbers in the
++//! same order, so any difference in their state sequences is attributable to
++//! the discipline rather than to sampling noise.
++
++/// SplitMix64.
++#[derive(Clone, Debug)]
++pub struct Rng(u64);
++
++impl Rng {
++    pub fn new(seed: u64) -> Rng {
++        Rng(seed)
++    }
++
++    pub fn next_u64(&mut self) -> u64 {
++        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++        z ^ (z >> 31)
++    }
++
++    /// Uniform on `(0, 1)`. Strictly positive so that `ln` is finite, which
++    /// the exponential holding time needs.
++    pub fn unit(&mut self) -> f64 {
++        let x = (self.next_u64() >> 11) as f64 * (1.0 / 9_007_199_254_740_992.0);
++        if x <= 0.0 {
++            f64::EPSILON
++        } else {
++            x
++        }
++    }
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/src/run.rs b/Softwhere/f1r3ware/crates/fw-sim/src/run.rs
+new file mode 100644
+index 0000000..e15047d
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/src/run.rs
+@@ -0,0 +1,207 @@
++//! Layer three: trajectories.
++//!
++//! The backends do not merely resolve at different granularities; they step
++//! different carriers and own different side-state. That is why layer three is
++//! one implementation per backend rather than a parameter — and why `Born`,
++//! which steps a vector over configurations rather than a term, is not here.
++//!
++//! | backend | steps | side-state |
++//! |---|---|---|
++//! | `Crisp` | one term | none |
++//! | `Stochastic` | one term | clock; propensity cache |
++//! | PLN | one term | clock; the learner's `(s,n)` fibre |
++//! | `Born` | a vector in `⊕_C H_reg(C)` | the register — Phase G6 |
++//!
++//! Principle P6 is enforced by construction: nothing in this module does
++//! arithmetic over candidates, components or matchings. It asks `fw-grade` and
++//! samples the answer.
++
++use fw_grade::{
++    elaborate, Cand, Contention, Discipline, Elaboration, Ival, ProceedPolicy, QueryPoint, RateEnv,
++    Resolution, Scale, R,
++};
++
++use crate::rng::Rng;
++
++/// What a backend needs from the object being simulated.
++///
++/// The F1R3Ware adapter implements this over `fw_arena::Arena` +
++/// `fw_lts::contention`; a study model implements it over whatever it likes.
++/// Keeping the trait here rather than in `fw-grade` is what lets layer two
++/// stay free of the arena.
++pub trait System {
++    type State: Clone;
++    type Value: Scale;
++
++    /// L1: candidates and conflict components.
++    fn contention(&mut self, state: &Self::State) -> Contention;
++
++    /// The clause value at a candidate. `Decision 5.6`: evaluating a clause
++    /// at a candidate that does not go on to fire costs budget and changes
++    /// nothing else, which is what lets a learner compare its options
++    /// without altering them.
++    fn weight(&mut self, state: &Self::State, cand: &Cand) -> Ival<Self::Value>;
++
++    /// Fire one candidate. Peeked data are **not** removed.
++    fn fire(&mut self, state: &Self::State, cand: &Cand) -> Self::State;
++
++    /// Called once per accepted step, after firing. The hook the PLN backend
++    /// hangs its revision on; the default does nothing, which is what makes
++    /// PLN "`Stochastic` plus a learning rule" rather than a fourth
++    /// discipline.
++    fn observe(&mut self, _state: &Self::State, _cand: &Cand) {}
++}
++
++/// Why a run stopped.
++#[derive(Clone, Debug, PartialEq)]
++pub enum Halt {
++    /// Nothing enabled. `a₀ = 0` is a stop, not a deadlock.
++    Quiescent,
++    /// The step budget ran out.
++    StepsExhausted,
++    /// Decision G2. Under `ProceedPolicy::Ask` the elaborator halted and
++    /// named the sites rather than sampling from an interval.
++    Queried(Vec<QueryPoint>),
++}
++
++#[derive(Clone, Debug)]
++pub struct Step {
++    /// Physical time after the step. Under a clockless discipline this is the
++    /// step index.
++    pub time: f64,
++    pub dt: f64,
++    /// Which candidate fired, as an index into that step's contention.
++    pub cand: usize,
++    /// `a₀` at the moment of the draw.
++    pub a0: f64,
++}
++
++#[derive(Clone, Debug)]
++pub struct Run<S> {
++    pub states: Vec<S>,
++    pub steps: Vec<Step>,
++    pub halt: Halt,
++}
++
++impl<S> Run<S> {
++    pub fn len(&self) -> usize {
++        self.steps.len()
++    }
++    pub fn is_empty(&self) -> bool {
++        self.steps.is_empty()
++    }
++    pub fn time(&self) -> f64 {
++        self.steps.last().map(|s| s.time).unwrap_or(0.0)
++    }
++    pub fn holding_times(&self) -> Vec<f64> {
++        self.steps.iter().map(|s| s.dt).collect()
++    }
++}
++
++/// The simulator. One struct for the three term-stepping disciplines; which
++/// one it is is a field, per Decision G5.
++pub struct Sim<Y: System<Value = R>> {
++    pub sys: Y,
++    pub lambda: RateEnv,
++    pub discipline: Discipline,
++    pub policy: ProceedPolicy,
++    pub rng: Rng,
++}
++
++impl<Y: System<Value = R>> Sim<Y> {
++    pub fn new(sys: Y, discipline: Discipline, lambda: RateEnv, seed: u64) -> Sim<Y> {
++        Sim { sys, lambda, discipline, policy: ProceedPolicy::Ask, rng: Rng::new(seed) }
++    }
++
++    pub fn with_policy(mut self, p: ProceedPolicy) -> Sim<Y> {
++        self.policy = p;
++        self
++    }
++
++    /// One step of the SSA.
++    ///
++    /// Two draws are taken in a fixed order — the holding time first, the
++    /// selection second — **whether or not the discipline has a clock**. A
++    /// clockless discipline discards the first. That is what keeps the draw
++    /// sequences of `Stochastic` and `JumpChain` aligned and makes `ob:jump`
++    /// a comparison of identical trajectories.
++    fn step(&mut self, state: &Y::State, now: f64) -> Result<(Y::State, Step), Halt> {
++        let con = self.sys.contention(state);
++        let weights: Vec<Ival<R>> = con.cands.iter().map(|c| self.sys.weight(state, c)).collect();
++
++        let res: Resolution<R> =
++            match elaborate(self.discipline, &self.lambda, &con, &weights, self.policy) {
++                Elaboration::Ready(r) => r,
++                Elaboration::Query(q) | Elaboration::Refused(q) => return Err(Halt::Queried(q)),
++            };
++
++        let a0 = res.total.point();
++        let u_time = self.rng.unit();
++        let u_pick = self.rng.unit();
++        if !(a0 > 0.0) {
++            return Err(Halt::Quiescent);
++        }
++
++        // Decision G4: the clause value is a rate, so the holding time is
++        // available rather than being a further piece of structure.
++        let dt = if self.discipline.has_clock() {
++            -u_time.ln() / a0
++        } else {
++            1.0
++        };
++
++        let (ci, ai) = res.select(u_pick * a0).ok_or(Halt::Quiescent)?;
++        let members = &res.alt(ci, ai).members;
++        // Under `Alternatives::Candidates` an alternative is a singleton.
++        // A matching-valued alternative belongs to `Born`, which does not
++        // step a term and is not run from here.
++        assert_eq!(
++            members.len(),
++            1,
++            "this runner steps terms, so it takes candidate-granular disciplines only"
++        );
++        let idx = members[0];
++        let cand = con.cands[idx].clone();
++        let next = self.sys.fire(state, &cand);
++        self.sys.observe(state, &cand);
++        Ok((next, Step { time: now + dt, dt, cand: idx, a0 }))
++    }
++
++    pub fn run(&mut self, init: Y::State, max_steps: usize) -> Run<Y::State> {
++        let mut states = vec![init.clone()];
++        let mut steps: Vec<Step> = Vec::new();
++        let mut cur = init;
++        let mut now = 0.0;
++        for _ in 0..max_steps {
++            match self.step(&cur, now) {
++                Ok((next, st)) => {
++                    now = st.time;
++                    steps.push(st);
++                    states.push(next.clone());
++                    cur = next;
++                }
++                Err(h) => return Run { states, steps, halt: h },
++            }
++        }
++        Run { states, steps, halt: Halt::StepsExhausted }
++    }
++}
++
++/// The `Crisp` backend: every successor whose guard may fire.
++///
++/// No clock, no sampling, no rates — which is the whole of what
++/// `Discipline::Crisp` declares, so this is three lines rather than a
++/// simulator.
++pub fn successors<Y>(sys: &mut Y, state: &Y::State) -> Vec<(Y::State, usize)>
++where
++    Y: System,
++{
++    let con = sys.contention(state);
++    let mut out = Vec::new();
++    for (i, c) in con.cands.iter().enumerate() {
++        if sys.weight(state, c).may_fire() {
++            out.push((sys.fire(state, c), i));
++        }
++    }
++    out
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/tests/integration.rs b/Softwhere/f1r3ware/crates/fw-sim/tests/integration.rs
+new file mode 100644
+index 0000000..5d65824
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/tests/integration.rs
+@@ -0,0 +1,165 @@
++//! The graded machinery against the real F1R3Ware front end: parse a term
++//! carrying `where` clauses, elaborate it under a declared rate environment,
++//! and run a trajectory.
++
++use fw_arena::{Arena, Budget};
++use fw_grade::{Discipline, ProceedPolicy, RateEnv, SiteKey};
++use fw_parse::{parse_term, print_term};
++use fw_sim::{crisp_enabled, Halt, RhoSystem, Sim, System};
++
++fn sys(src: &str) -> (RhoSystem, fw_arena::TermId) {
++    let mut a = Arena::new();
++    let b = Budget::default();
++    a.perms = b.perms;
++    let t = parse_term(&mut a, src).expect("parse");
++    (RhoSystem::new(a, b), t)
++}
++
++// ────────────────────────── peek, end to end ───────────────────────────────
++
++#[test]
++fn the_parser_now_takes_a_peek_and_the_printer_gives_it_back() {
++    let (s, t) = sys("c!(0) | for( y <<- c ){ 0 }");
++    let shown = print_term(&s.arena, t);
++    assert!(shown.contains("<<-"), "printed as {}", shown);
++}
++
++#[test]
++fn a_peeked_datum_survives_the_step_in_the_real_lts() {
++    // The differential that matters: the same term with `<-` and with `<<-`,
++    // one step each. Peek leaves the belief resting where it was, which is
++    // the whole of what restores rem:plastic under `dec:frame` — and it is
++    // why op:plasticity and Q6 close together.
++    let run_one = |src: &str| {
++        let (s, t) = sys(src);
++        let mut sim = Sim::new(s, Discipline::Stochastic, RateEnv::uniform(1.0).unwrap(), 7);
++        let run = sim.run(t, 1);
++        assert_eq!(run.len(), 1);
++        let end = *run.states.last().unwrap();
++        (sim.sys.arena.num_comps(end), print_term(&sim.sys.arena, end))
++    };
++    let (n_eat, shown_eat) = run_one("b!(0) | for( y <- b ){ d!(0) }");
++    let (n_peek, shown_peek) = run_one("b!(0) | for( y <<- b ){ d!(0) }");
++    assert_eq!(n_eat, 1, "the consumer ate the datum: {}", shown_eat);
++    assert_eq!(n_peek, 2, "the peeker left it: {}", shown_peek);
++}
++
++#[test]
++fn a_consuming_receipt_still_consumes() {
++    let (_s, _t) = sys("b!(0) | for( y <- b ){ d!(0) }");
++    let (s2, t2) = sys("b!(0) | for( y <- b ){ d!(0) }");
++    let mut sim = Sim::new(s2, Discipline::Stochastic, RateEnv::uniform(1.0).unwrap(), 7);
++    let run = sim.run(t2, 4);
++    assert_eq!(run.len(), 1, "one datum, one firing");
++    assert_eq!(run.halt, Halt::Quiescent);
++}
++
++// ─────────────────────────────── ob:support ────────────────────────────────
++
++#[test]
++fn ob_support_against_the_real_checker() {
++    // Three receipts on one channel, one of them dead. The graded support
++    // must be the crisp enabled set, computed independently through
++    // `fw_check::Checker`.
++    let (mut s, t) = sys(
++        "c!(0) | for( y <- c ){ 0 } | for( y <- c where false ){ 0 } \
++         | for( y <- c where true ){ 0 }",
++    );
++    let crisp = crisp_enabled(&mut s, t);
++
++    let con = s.contention(&t);
++    let mut graded = Vec::new();
++    for (i, cand) in con.cands.iter().enumerate() {
++        if s.weight(&t, cand).may_fire() {
++            graded.push(i);
++        }
++    }
++    assert_eq!(graded, crisp);
++    assert_eq!(graded.len(), 2, "the dead guard is present and cannot move");
++}
++
++// ─────────────────────────────── ob:clock ──────────────────────────────────
++
++#[test]
++fn ob_clock_on_a_parsed_term() {
++    let src = "c!(0) | c!(0) | c!(0) | for( y <= c ){ d!(0) } | d!(0) | for( z <= d ){ c!(0) }";
++    let (s1, t1) = sys(src);
++    let (s2, t2) = sys(src);
++    let mut a = Sim::new(s1, Discipline::Stochastic, RateEnv::uniform(1.0).unwrap(), 4242);
++    let mut b = Sim::new(s2, Discipline::Stochastic, RateEnv::uniform(5.0).unwrap(), 4242);
++    let ra = a.run(t1, 60);
++    let rb = b.run(t2, 60);
++
++    let ca: Vec<usize> = ra.steps.iter().map(|x| x.cand).collect();
++    let cb: Vec<usize> = rb.steps.iter().map(|x| x.cand).collect();
++    assert_eq!(ca, cb, "λ₀ does not touch the state sequence");
++    let mut worst: f64 = 0.0;
++    for (x, y) in ra.holding_times().iter().zip(rb.holding_times().iter()) {
++        worst = worst.max((y - x / 5.0).abs());
++    }
++    assert!(worst < 1e-12, "worst {:e}", worst);
++}
++
++#[test]
++fn ob_jump_on_a_parsed_term() {
++    let src = "c!(0) | c!(0) | for( y <= c ){ d!(0) } | d!(0) | for( z <= d ){ c!(0) }";
++    let (s1, t1) = sys(src);
++    let (s2, t2) = sys(src);
++    let mut a = Sim::new(s1, Discipline::Stochastic, RateEnv::uniform(2.0).unwrap(), 31337);
++    let mut b = Sim::new(s2, Discipline::JumpChain, RateEnv::uniform(2.0).unwrap(), 31337);
++    let ra = a.run(t1, 40);
++    let rb = b.run(t2, 40);
++    let ca: Vec<usize> = ra.steps.iter().map(|x| x.cand).collect();
++    let cb: Vec<usize> = rb.steps.iter().map(|x| x.cand).collect();
++    assert_eq!(ca, cb);
++    assert!(rb.holding_times().iter().all(|d| *d == 1.0));
++}
++
++// ───────────────────────── G2 against a real guard ─────────────────────────
++
++#[test]
++fn g2_an_ungrounded_guard_halts_the_run_and_names_the_site() {
++    // Proposition 10.3's term: the guard's value is a fixed point of the
++    // operator it gates, so it sits stably at unknown. Stage one reports it
++    // as an interval; stage two will not sample from one without being told
++    // to.
++    let (s, t) = sys("c!(0) | for( y <- c where <0>true ){ 0 }");
++    let mut sim = Sim::new(s, Discipline::Stochastic, RateEnv::uniform(1.0).unwrap(), 1);
++    let run = sim.run(t, 5);
++    match &run.halt {
++        Halt::Queried(q) => assert_eq!(q.len(), 1),
++        other => panic!("expected a query, got {:?}", other),
++    }
++}
++
++#[test]
++fn g2_the_questioner_may_choose_to_proceed() {
++    let (s, t) = sys("c!(0) | for( y <- c where <0>true ){ 0 }");
++    let mut sim = Sim::new(s, Discipline::Stochastic, RateEnv::uniform(1.0).unwrap(), 1)
++        .with_policy(ProceedPolicy::Interval);
++    let run = sim.run(t, 5);
++    // Sampling takes the lower bound, so an ungrounded branch contributes no
++    // mass and the term is quiescent rather than fabricated into motion.
++    assert_eq!(run.halt, Halt::Quiescent);
++    assert_eq!(run.len(), 0);
++}
++
++// ──────────────────────────── the rate environment ─────────────────────────
++
++#[test]
++fn kinetics_change_the_ratios_that_a_time_unit_does_not() {
++    let src = "c!(0) | for( y <= c ){ c!(0) } | for( z <= c ){ c!(0) }";
++    let (s1, t1) = sys(src);
++    let (s2, t2) = sys(src);
++    // Site keys are receipt occurrences at this stage; both receipts exist,
++    // so weighting one of them is kinetics rather than a change of unit.
++    let flat = RateEnv::uniform(1.0).unwrap();
++    let kinetic = RateEnv::uniform(1.0).unwrap().with(SiteKey(2), 50.0).unwrap();
++    let mut a = Sim::new(s1, Discipline::Stochastic, flat, 8);
++    let mut b = Sim::new(s2, Discipline::Stochastic, kinetic, 8);
++    let ra = a.run(t1, 80);
++    let rb = b.run(t2, 80);
++    let ca: Vec<usize> = ra.steps.iter().map(|x| x.cand).collect();
++    let cb: Vec<usize> = rb.steps.iter().map(|x| x.cand).collect();
++    assert_ne!(ca, cb, "non-uniform Λ is kinetics, and kinetics is visible");
++}
+diff --git a/Softwhere/f1r3ware/crates/fw-sim/tests/obligations.rs b/Softwhere/f1r3ware/crates/fw-sim/tests/obligations.rs
+new file mode 100644
+index 0000000..911b156
+--- /dev/null
++++ b/Softwhere/f1r3ware/crates/fw-sim/tests/obligations.rs
+@@ -0,0 +1,385 @@
++//! The layer-three obligations.
++//!
++//! The model below is deliberately small: a multiset of resting messages on
++//! integer channels, and a list of receipts. It is `fw-lts` with the arena
++//! removed, which is enough to exercise every claim the disciplines make and
++//! not enough to hide a bug in term machinery.
++
++use fw_grade::{Cand, Contention, Datum, Discipline, Ival, ProceedPolicy, RateEnv, SiteKey, R};
++use fw_sim::{successors, Belief, Halt, Sim, System};
++
++// ────────────────────────────── the model ──────────────────────────────────
++
++#[derive(Clone, Debug, PartialEq)]
++struct Bag(Vec<u32>);
++
++#[derive(Clone, Debug)]
++struct Rec {
++    chan: u32,
++    peek: bool,
++    persistent: bool,
++    produces: Vec<u32>,
++    w: f64,
++    site: SiteKey,
++}
++
++#[derive(Clone, Debug)]
++struct Model {
++    recs: Vec<Rec>,
++    /// A weight the model refuses to pin down, to exercise Decision G2.
++    ungrounded: Option<usize>,
++}
++
++impl Model {
++    fn new(recs: Vec<Rec>) -> Model {
++        Model { recs, ungrounded: None }
++    }
++}
++
++impl System for Model {
++    type State = Bag;
++    type Value = R;
++
++    fn contention(&mut self, s: &Bag) -> Contention {
++        let mut cands = Vec::new();
++        for (ri, rec) in self.recs.iter().enumerate() {
++            for (i, ch) in s.0.iter().enumerate() {
++                if *ch == rec.chan {
++                    cands.push(Cand {
++                        recv: ri,
++                        data: vec![Datum { idx: i, peeked: rec.peek }],
++                        linear: !rec.persistent,
++                        site: rec.site,
++                    });
++                }
++            }
++        }
++        Contention::new(cands)
++    }
++
++    fn weight(&mut self, _s: &Bag, c: &Cand) -> Ival<R> {
++        if self.ungrounded == Some(c.recv) {
++            return Ival::unknown();
++        }
++        Ival::exact(R(self.recs[c.recv].w))
++    }
++
++    fn fire(&mut self, s: &Bag, c: &Cand) -> Bag {
++        let mut out = s.0.clone();
++        // Peeked data are not removed. Consumed data are removed last, which
++        // is what keeps indices valid for a matching; here there is one.
++        let mut drop: Vec<usize> = c.consumed();
++        drop.sort_unstable_by(|a, b| b.cmp(a));
++        for i in drop {
++            out.remove(i);
++        }
++        out.extend(self.recs[c.recv].produces.iter().copied());
++        Bag(out)
++    }
++}
++
++fn rec(chan: u32, produces: Vec<u32>, w: f64, site: u64) -> Rec {
++    Rec { chan, peek: false, persistent: false, produces, w, site: SiteKey(site) }
++}
++
++// ────────────────────────────── ob:clock ───────────────────────────────────
++
++#[test]
++fn ob_clock_lambda_moves_the_clock_and_nothing_else() {
++    let recs = vec![
++        rec(0, vec![1], 1.0, 1),
++        rec(1, vec![0], 2.5, 2),
++        rec(0, vec![0, 1], 0.75, 3),
++    ];
++    let init = Bag(vec![0, 0, 1]);
++
++    let mut a = Sim::new(
++        Model::new(recs.clone()),
++        Discipline::Stochastic,
++        RateEnv::uniform(1.0).unwrap(),
++        20260825,
++    );
++    let mut b = Sim::new(
++        Model::new(recs),
++        Discipline::Stochastic,
++        RateEnv::uniform(3.0).unwrap(),
++        20260825,
++    );
++    let ra = a.run(init.clone(), 200);
++    let rb = b.run(init, 200);
++
++    assert_eq!(ra.len(), 200);
++    assert_eq!(ra.states, rb.states, "the state sequence is invariant under λ₀");
++    let ca: Vec<usize> = ra.steps.iter().map(|s| s.cand).collect();
++    let cb: Vec<usize> = rb.steps.iter().map(|s| s.cand).collect();
++    assert_eq!(ca, cb);
++
++    let mut worst: f64 = 0.0;
++    for (x, y) in ra.holding_times().iter().zip(rb.holding_times().iter()) {
++        worst = worst.max((y - x / 3.0).abs());
++    }
++    assert!(worst < 1e-12, "holding times scale as 1/λ₀; worst {:e}", worst);
++    assert!((rb.time() - ra.time() / 3.0).abs() < 1e-12);
++}
++
++// ─────────────────────────────── ob:jump ───────────────────────────────────
++
++#[test]
++fn ob_jump_stochastic_and_the_jump_chain_agree_on_states() {
++    let recs = vec![
++        rec(0, vec![1], 1.0, 1),
++        rec(1, vec![0], 2.5, 2),
++        rec(0, vec![0, 1], 0.75, 3),
++    ];
++    let init = Bag(vec![0, 0, 1]);
++
++    let mut s = Sim::new(
++        Model::new(recs.clone()),
++        Discipline::Stochastic,
++        RateEnv::uniform(1.7).unwrap(),
++        99,
++    );
++    let mut j = Sim::new(Model::new(recs), Discipline::JumpChain, RateEnv::uniform(1.7).unwrap(), 99);
++    let rs = s.run(init.clone(), 150);
++    let rj = j.run(init, 150);
++
++    assert_eq!(rs.states, rj.states, "same embedded chain");
++    let cs: Vec<usize> = rs.steps.iter().map(|x| x.cand).collect();
++    let cj: Vec<usize> = rj.steps.iter().map(|x| x.cand).collect();
++    assert_eq!(cs, cj);
++
++    // They differ in exactly one thing: the clock.
++    assert!(rj.holding_times().iter().all(|d| *d == 1.0), "no physical time");
++    assert!(rs.holding_times().iter().any(|d| (*d - 1.0).abs() > 1e-9));
++    assert!(rj.steps.iter().all(|x| (x.a0 - 1.0).abs() < 1e-12), "normalised");
++}
++
++// ─────────────────────────────── ob:peek ───────────────────────────────────
++
++#[test]
++fn ob_peek_a_peeked_datum_survives_its_own_firing() {
++    // A belief resting on channel 9, read but not consumed. This is
++    // rem:plastic restored under the redex frame.
++    let mut recs = vec![rec(9, vec![7], 1.0, 1)];
++    recs[0].peek = true;
++    recs[0].persistent = true;
++    let mut sim = Sim::new(
++        Model::new(recs),
++        Discipline::Stochastic,
++        RateEnv::uniform(1.0).unwrap(),
++        5,
++    );
++    let run = sim.run(Bag(vec![9]), 4);
++    assert_eq!(run.len(), 4, "a peek does not exhaust its datum");
++    for st in &run.states {
++        assert!(st.0.contains(&9), "the belief is still there: {:?}", st);
++    }
++    assert_eq!(run.states.last().unwrap().0.iter().filter(|c| **c == 7).count(), 4);
++}
++
++#[test]
++fn ob_peek_a_consume_of_the_same_channel_still_terminates() {
++    // Peek and consume side by side: the consumer eventually removes the
++    // datum and the peeker goes quiet with it.
++    let recs = vec![
++        Rec { chan: 9, peek: true, persistent: true, produces: vec![7], w: 1.0, site: SiteKey(1) },
++        rec(9, vec![8], 4.0, 2),
++    ];
++    let mut sim = Sim::new(
++        Model::new(recs),
++        Discipline::Stochastic,
++        RateEnv::uniform(1.0).unwrap(),
++        11,
++    );
++    let run = sim.run(Bag(vec![9]), 50);
++    assert_eq!(run.halt, Halt::Quiescent);
++    assert!(run.states.last().unwrap().0.contains(&8));
++    assert!(!run.states.last().unwrap().0.contains(&9));
++}
++
++// ──────────────────────────── G2 at runtime ────────────────────────────────
++
++#[test]
++fn g2_the_run_halts_and_names_the_site_rather_than_sampling() {
++    let mut m = Model::new(vec![rec(0, vec![1], 1.0, 42), rec(0, vec![2], 1.0, 43)]);
++    m.ungrounded = Some(1);
++    let mut sim = Sim::new(m, Discipline::Stochastic, RateEnv::uniform(1.0).unwrap(), 3);
++    let run = sim.run(Bag(vec![0]), 10);
++    match &run.halt {
++        Halt::Queried(q) => {
++            assert_eq!(q.len(), 1);
++            assert_eq!(q[0].site, SiteKey(43));
++        }
++        other => panic!("expected a query, got {:?}", other),
++    }
++    assert_eq!(run.len(), 0, "nothing was sampled");
++}
++
++#[test]
++fn g2_interval_semantics_proceeds_when_the_questioner_says_so() {
++    let mut m = Model::new(vec![rec(0, vec![1], 1.0, 42), rec(0, vec![2], 1.0, 43)]);
++    m.ungrounded = Some(1);
++    let mut sim = Sim::new(m, Discipline::Stochastic, RateEnv::uniform(1.0).unwrap(), 3)
++        .with_policy(ProceedPolicy::Interval);
++    let run = sim.run(Bag(vec![0]), 10);
++    assert!(run.len() > 0);
++    // Sampling took the lower bound, so the unknown branch contributed no
++    // mass: only the definite receipt ever fired.
++    assert!(run.states.iter().all(|s| !s.0.contains(&2)));
++}
++
++// ──────────────────────────── quiescence ───────────────────────────────────
++
++#[test]
++fn a_zero_clause_is_present_and_cannot_move() {
++    // Remark 5.4, at stage two: a dead guard is inert, not absent.
++    let mut sim = Sim::new(
++        Model::new(vec![rec(0, vec![1], 0.0, 1)]),
++        Discipline::Stochastic,
++        RateEnv::uniform(1.0).unwrap(),
++        1,
++    );
++    let run = sim.run(Bag(vec![0]), 10);
++    assert_eq!(run.halt, Halt::Quiescent);
++    assert_eq!(run.states, vec![Bag(vec![0])]);
++}
++
++#[test]
++fn crisp_enumerates_successors_without_a_clock() {
++    let mut m = Model::new(vec![rec(0, vec![1], 1.0, 1), rec(0, vec![2], 0.0, 2)]);
++    let succ = successors(&mut m, &Bag(vec![0, 0]));
++    // Two data times one live receipt; the zero-weighted one contributes
++    // nothing, which is ob:support again from the other side.
++    assert_eq!(succ.len(), 2);
++    assert!(succ.iter().all(|(s, _)| s.0.contains(&1)));
++}
++
++// ─────────────────────── the PLN learning rule ─────────────────────────────
++
++fn lcg(state: &mut u64) -> f64 {
++    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
++    ((*state >> 11) as f64) / 9007199254740992.0
++}
++
++#[test]
++fn ob_natgrad_revision_is_a_natural_gradient_step() {
++    // The headline of the PLN paper, as a test: revising with one
++    // observation equals natural-gradient ascent on the Bernoulli
++    // log-likelihood, unit step size, Fisher information evaluated at the
++    // POSTERIOR count.
++    let mut seed = 20260825u64;
++    let mut worst_post: f64 = 0.0;
++    let mut worst_prior: f64 = 0.0;
++    for _ in 0..20_000 {
++        let s = 0.02 + 0.96 * lcg(&mut seed);
++        let n = (lcg(&mut seed) * 60.0).floor();
++        let x = if lcg(&mut seed) < 0.5 { 0.0 } else { 1.0 };
++        let mut b = Belief { s, n, k: 1.0 };
++        let before = b.s;
++        let m = b.evidence();
++        let d_post = b.natgrad_delta(x, m + 1.0);
++        let d_prior = b.natgrad_delta(x, m);
++        b.revise(x);
++        let actual = b.s - before;
++        worst_post = worst_post.max((actual - d_post).abs());
++        worst_prior = worst_prior.max((actual - d_prior).abs());
++    }
++    assert!(worst_post < 1e-12, "posterior count: worst {:e}", worst_post);
++    // The negative control: with the metric at the prior count the
++    // identification is not merely worse, it is wrong by O(1).
++    assert!(worst_prior > 0.1, "prior count: worst {:e}", worst_prior);
++}
++
++#[test]
++fn ob_stable_the_implicit_step_cannot_leave_the_interval() {
++    // cor:implicit — revision is proximal / backward Euler, hence
++    // unconditionally stable. Explicit ascent on the same objective is not.
++    let mut seed = 7u64;
++    let mut b = Belief::new(0.5, 1.0);
++    let mut escapes = 0;
++    for _ in 0..200_000 {
++        let x = if lcg(&mut seed) < 0.3 { 0.0 } else { 1.0 };
++        b.revise(x);
++        if !(0.0..=1.0).contains(&b.s) {
++            escapes += 1;
++        }
++    }
++    assert_eq!(escapes, 0);
++
++    let mut c = Belief::new(0.5, 1.0);
++    let mut naive_escapes = 0;
++    let mut seed2 = 7u64;
++    for _ in 0..200_000 {
++        let x = if lcg(&mut seed2) < 0.3 { 0.0 } else { 1.0 };
++        let step = c.naive_delta(x);
++        c.s += step;
++        if !(0.0..=1.0).contains(&c.s) {
++            naive_escapes += 1;
++            c.s = 0.5;
++        }
++    }
++    assert!(naive_escapes > 0, "the control must actually escape");
++}
++
++#[test]
++fn ob_rm_every_k_converges_so_k_is_a_transient_parameter() {
++    // prop:rm — for every k the schedule diverges in sum and converges in
++    // sum of squares. So no purely statistical criterion selects one, and
++    // only a learner that can die can price it.
++    for k in [1.0, 4.0, 9.0, 64.0, 512.0] {
++        let (mut sum, mut sq) = (0.0f64, 0.0f64);
++        for j in 1..200_000u32 {
++            let eta = 1.0 / (j as f64 + k);
++            sum += eta;
++            sq += eta * eta;
++        }
++        assert!(sum > 5.0, "k={} sum={}", k, sum);
++        assert!(sq < 1.0, "k={} sq={}", k, sq);
++    }
++}
++
++#[test]
++fn confidence_cancels_at_resolution_but_not_in_the_step() {
++    // rem:cancel. Against the complement of the same belief, normalisation
++    // gives s·c/(s·c + (1-s)·c) = s exactly, so the metric is invisible to
++    // the race — but the two learners still step differently.
++    let a = Belief { s: 0.7, n: 3.0, k: 1.0 };
++    let b = Belief { s: 0.7, n: 300.0, k: 1.0 };
++    for x in [a, b] {
++        let p = x.power();
++        let q = (1.0 - x.s) * x.confidence();
++        assert!((p / (p + q) - x.s).abs() < 1e-12);
++    }
++    assert!(a.step_size() > 10.0 * b.step_size(), "the step still sees it");
++}
++
++#[test]
++fn the_bootstrap_trap_is_a_vanishing_gradient() {
++    // prop:zero — zero is absorbing. A belief at strength zero has zero
++    // power, so its receipt is continuously enabled and never fires, and
++    // no observation can ever revise it upward because it never acts.
++    let mut b = Belief::new(0.0, 1.0);
++    assert_eq!(b.power(), 0.0);
++    let mut sim = Sim::new(
++        Model::new(vec![rec(0, vec![1], b.power(), 1)]),
++        Discipline::Stochastic,
++        RateEnv::uniform(1.0).unwrap(),
++        2,
++    );
++    assert_eq!(sim.run(Bag(vec![0]), 20).halt, Halt::Quiescent);
++
++    // The repair is written in the clause language, not in the runtime: an
++    // exploration disjunct, ψ ⊕ ε.
++    let eps = 0.02;
++    let mut sim2 = Sim::new(
++        Model::new(vec![rec(0, vec![0], b.power() + eps, 1)]),
++        Discipline::Stochastic,
++        RateEnv::uniform(1.0).unwrap(),
++        2,
++    );
++    assert_eq!(sim2.run(Bag(vec![0]), 20).len(), 20);
++
++    // And a positive prior count is the other repair.
++    b.revise(1.0);
++    assert!(b.power() > 0.0);
++}
+diff --git a/Softwhere/f1r3ware/examples/firewall.fw b/Softwhere/f1r3ware/examples/firewall.fw
+index b1bb351..e686f50 100644
+--- a/Softwhere/f1r3ware/examples/firewall.fw
++++ b/Softwhere/f1r3ware/examples/firewall.fw
+@@ -32,6 +32,18 @@ proc Ungrounded2 = c!(0) | for( y <- c where ~<0>true ){ 0 }
+ // A dead guard: present, and cannot move (Remark 5.4).
+ proc Dead = c!(0) | for( y <- c where false ){ 0 }
+ 
++// Decision G3: peek. The datum is read and left where it rests, so the
++// belief on `b` outlives the receipt that consulted it. This is what
++// restores rem:plastic under the redex frame, and it closes op:plasticity
++// and Q6 together.
++proc Peek = b!(0) | for( y <<- b ){ d!(0) }
++
++// Two peeks and one consume of one datum: one conflict component, and a
++// single maximal matching holding all three. The asymmetry lives in the
++// matching, not in the component.
++proc PeekAndEat = b!(0) | for( y <<- b ){ 0 } | for( z <<- b ){ 0 }
++                       | for( w <- b ){ 0 }
++
+ form Live     = <0>true
+ form Reaches0 = ev 0
+ 
+diff --git a/Softwhere/firewall.fw b/Softwhere/firewall.fw
+index b1bb351..e686f50 100644
+--- a/Softwhere/firewall.fw
++++ b/Softwhere/firewall.fw
+@@ -32,6 +32,18 @@ proc Ungrounded2 = c!(0) | for( y <- c where ~<0>true ){ 0 }
+ // A dead guard: present, and cannot move (Remark 5.4).
+ proc Dead = c!(0) | for( y <- c where false ){ 0 }
+ 
++// Decision G3: peek. The datum is read and left where it rests, so the
++// belief on `b` outlives the receipt that consulted it. This is what
++// restores rem:plastic under the redex frame, and it closes op:plasticity
++// and Q6 together.
++proc Peek = b!(0) | for( y <<- b ){ d!(0) }
++
++// Two peeks and one consume of one datum: one conflict component, and a
++// single maximal matching holding all three. The asymmetry lives in the
++// matching, not in the component.
++proc PeekAndEat = b!(0) | for( y <<- b ){ 0 } | for( z <<- b ){ 0 }
++                       | for( w <- b ){ 0 }
++
+ form Live     = <0>true
+ form Reaches0 = ev 0
+ 

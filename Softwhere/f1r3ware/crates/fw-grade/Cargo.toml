@@ -1,0 +1,8 @@
+[package]
+name = "fw-grade"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Layer two of F1R3Ware stage two: weighting and resolution, one arithmetic, four disciplines."
+
+[dependencies]

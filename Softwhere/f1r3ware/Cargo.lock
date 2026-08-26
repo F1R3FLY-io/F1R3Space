@@ -47,6 +47,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fw-grade"
+version = "0.1.0"
+
+[[package]]
 name = "fw-logic"
 version = "0.1.0"
 dependencies = [
@@ -67,4 +71,16 @@ version = "0.1.0"
 dependencies = [
  "fw-arena",
  "fw-logic",
+]
+
+[[package]]
+name = "fw-sim"
+version = "0.1.0"
+dependencies = [
+ "fw-arena",
+ "fw-check",
+ "fw-grade",
+ "fw-logic",
+ "fw-lts",
+ "fw-parse",
 ]

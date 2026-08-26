@@ -5,7 +5,7 @@
 //! implementation — the draft-0.1 `f1r3space` binary for `ob:conserv`, and
 //! f1r3node's reduction for `ob:agree`.
 
-use fw_arena::{Arena, Arrow, Budget, Comp, Form, FormId, Name, Ns, TermId};
+use fw_arena::{Arena, Arrow, Bind, Budget, Comp, Form, FormId, Name, Ns, TermId};
 
 /// A deterministic generator, so a failing case is reproducible from its
 /// seed. Obligation `ob:sound` requires the generator to produce "terms
@@ -97,13 +97,20 @@ impl Gen {
                 }
                 3 => {
                     let k = 1 + self.pick(2) as u32;
-                    let subjs: Vec<Name> =
-                        (0..k).map(|_| self.gen_name(a, depth - 1, vars)).collect();
+                    let binds: Vec<Bind> = (0..k)
+                        .map(|_| Bind {
+                            subj: self.gen_name(a, depth - 1, vars),
+                            // The generator emits peeks too, so every
+                            // canonicalisation obligation is exercised on
+                            // guards that read without consuming.
+                            peek: self.pick(4) == 0,
+                        })
+                        .collect();
                     let guard = self.gen_guard(a, depth - 1, vars + k);
                     let body = self.gen_term(a, depth - 1, vars + k);
                     let arrow =
                         if self.pick(2) == 0 { Arrow::Linear } else { Arrow::Persistent };
-                    comps.push(Comp::Recv { arrow, subjs, guard, body });
+                    comps.push(Comp::Recv { arrow, binds, guard, body });
                 }
                 _ => {
                     let k = 1 + self.pick(3);
@@ -136,7 +143,7 @@ pub fn scope_witness(a: &mut Arena) -> (TermId, u32) {
     let zero = a.zero();
     let recv = Comp::Recv {
         arrow: Arrow::Linear,
-        subjs: vec![Name::Atom(c)],
+        binds: vec![Bind::consume(Name::Atom(c))],
         guard,
         body: zero,
     };
@@ -156,7 +163,7 @@ pub fn ungrounded_pair(a: &mut Arena) -> (TermId, TermId) {
         let send = Comp::Send { subj: Name::Atom(c), payload: zero };
         let recv = Comp::Recv {
             arrow: Arrow::Linear,
-            subjs: vec![Name::Atom(c)],
+            binds: vec![Bind::consume(Name::Atom(c))],
             guard: g,
             body: zero,
         };

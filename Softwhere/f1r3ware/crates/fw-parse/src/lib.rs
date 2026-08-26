@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use fw_arena::{Arena, Arrow, Cmp, Comp, Form, FormId, Name, Ns, NsId, TermId};
+use fw_arena::{Arena, Arrow, Bind, Cmp, Comp, Form, FormId, Name, Ns, NsId, TermId};
 
 // ─────────────────────────────── tokens ────────────────────────────────────
 
@@ -264,24 +264,26 @@ impl Front {
     fn receipt(&mut self, a: &mut Arena) -> Result<TermId, String> {
         self.expect_sym("(")?;
         let mut vars = Vec::new();
-        let mut subjs = Vec::new();
+        let mut binds: Vec<Bind> = Vec::new();
         let mut arrow: Option<Arrow> = None;
         loop {
             let y = self.expect_ident()?;
-            if self.eat_sym("<<-") {
-                return Err(
-                    "peek receipts `<<-` are out of scope for this revision: a peek does \
-                     not consume its datum, so Definition 5.1's injective assignment and \
-                     Definition 6.5's marking both need a case (Q6)"
-                        .into(),
-                );
-            }
-            let ar = if self.eat_sym("<-") {
+            // Decision G3: `<<-` peeks. A peek does not consume its datum,
+            // so Definition 5.1's injective assignment still holds — the
+            // assignment is injective, the *removal* is what peek drops.
+            // Peek is orthogonal to the receipt's arrow: `<<-` binds
+            // linearly and does not consume, and it composes with a
+            // persistent receipt on another pattern of the same group.
+            let mut peek = false;
+            let ar = if self.eat_sym("<<-") {
+                peek = true;
+                Arrow::Linear
+            } else if self.eat_sym("<-") {
                 Arrow::Linear
             } else if self.eat_sym("<=") {
                 Arrow::Persistent
             } else {
-                return Err("expected `<-` or `<=` in a receipt".into());
+                return Err("expected `<-`, `<<-` or `<=` in a receipt".into());
             };
             // Subjects are outside the binder, so they are resolved before
             // the block is pushed.
@@ -289,15 +291,20 @@ impl Front {
             // Definition 3.1 carries one arrow metavariable per receipt,
             // and Definition 5.3 branches on it, so a group is uniformly
             // linear or uniformly persistent.
-            match arrow {
-                None => arrow = Some(ar),
-                Some(prev) if prev != ar => {
-                    return Err("a receipt group must use one arrow throughout".into())
+            // A peek does not commit the group's arrow: peek is a property
+            // of the datum, persistence of the receipt, and they are
+            // independent.
+            if !peek {
+                match arrow {
+                    None => arrow = Some(ar),
+                    Some(prev) if prev != ar => {
+                        return Err("a receipt group must use one arrow throughout".into())
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
             vars.push(y);
-            subjs.push(x);
+            binds.push(Bind { subj: x, peek });
             if !self.eat_sym("&") {
                 break;
             }
@@ -315,7 +322,7 @@ impl Front {
         let body = self.term(a)?;
         self.expect_sym("}")?;
         self.blocks.pop();
-        Ok(a.recv(arrow, subjs, guard, body))
+        Ok(a.recv(arrow, binds, guard, body))
     }
 
     fn name(&mut self, a: &mut Arena) -> Result<Name, String> {
@@ -556,15 +563,18 @@ fn print_comp(a: &Arena, c: &Comp) -> String {
         Comp::Send { subj, payload } => {
             format!("{}!({})", print_name(a, subj), print_term(a, *payload))
         }
-        Comp::Recv { arrow, subjs, guard, body } => {
+        Comp::Recv { arrow, binds, guard, body } => {
             let arr = if arrow.is_linear() { "<-" } else { "<=" };
-            let binds = subjs
+            let shown = binds
                 .iter()
                 .enumerate()
-                .map(|(i, x)| format!("y{} {} {}", i, arr, print_name(a, x)))
+                .map(|(i, b)| {
+                    let a2 = if b.peek { "<<-" } else { arr };
+                    format!("y{} {} {}", i, a2, print_name(a, &b.subj))
+                })
                 .collect::<Vec<_>>()
                 .join(" & ");
-            format!("for({} where {}){{{}}}", binds, print_form(a, *guard), print_term(a, *body))
+            format!("for({} where {}){{{}}}", shown, print_form(a, *guard), print_term(a, *body))
         }
         Comp::Drop(n) => format!("*{}", print_name(a, n)),
         Comp::New { count, body } => {
