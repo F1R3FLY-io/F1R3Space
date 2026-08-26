@@ -70,3 +70,51 @@ binders to share a component is what exercises N6 at all. This is the
 concrete form of the draft-0.1 README's remark that "the `k` in `k!` is tiny
 in practice" — and it means the residual pseudo-canonical cases are narrow
 but real, which is exactly the profile the Phase 1 spike has to measure.
+
+## Stage two — grading
+
+Implemented against `f1r3ware-dev-plan-v4.md`'s six decisions G1–G6. Two new
+crates, `fw-grade` (layer two) and `fw-sim` (layer three), plus the peek
+amendment to Phase 3.
+
+| | Obligation | Status |
+|---|---|---|
+| `ob:peek` | a peeked datum is not consumed; two peeks do not conflict; peek-and-consume orders one way | **green** — six tests in `fw-grade`, a parser/printer round trip and a one-step differential in `fw-sim` |
+| `ob:unit` | a `B`-valued clause reproduces stage one exactly | **green** — `ob_unit_a_boolean_clause_reproduces_stage_one` |
+| `ob:support` | graded support = crisp enabled set | **green** — in `fw-grade`, and against the real `fw_check::Checker` in `fw-sim`'s `ob_support_against_the_real_checker` |
+| `ob:discipline` | each backend consumes the level its discipline declares | **green** — `ob_discipline_*` |
+| `ob:complete` | per-component weights compose as the algebra declares | **green** — `born_completion_is_per_component` |
+| `ob:clock` | the state sequence is invariant under uniform λ₀; holding times scale as 1/λ₀ | **green** — worst deviation 0 at 200 steps, with a non-uniform negative control |
+| `ob:jump` | `Stochastic` and `JumpChain` agree on states, differ only in the clock | **green** — `ob_jump_*` |
+| `ob:mono` | budget monotonicity, now at `V` | **green** — `ob_mono_intervals_shrink_with_budget` |
+| `ob:dual` | — | **retired at stage two.** The graded sort has no negation, so swap-and-complement has nothing to act on. Recorded, not faked. |
+| `ob:alt` | — | crisp sort only, same reason |
+
+Not implemented: the `Born` backend (Phase G6) and the graded formula sort ψ
+(Phase G1 in the arena — `fw-sim`'s adapter currently wraps the *crisp* guard,
+which is the plan's `ExprGuard`).
+
+### Three findings from building it
+
+**1. The plan's discipline table had `JumpChain` wrong.** It gave it
+per-component normalisation. The embedded jump chain of a CTMC normalises
+**globally** — `P(i→j) = q_ij/a₀`. Per-component normalisation is the Born
+condition, and giving it to `JumpChain` would weight every component equally
+regardless of mass, which falsifies `ob:jump`. Corrected in
+`fw_grade::discipline`, pinned by `ob_jump_*`, and the corresponding row of the
+development plan should be amended.
+
+**2. Peek needs the reveal memoised, and that is not incidental.**
+`Arena::open_new` mints fresh atoms, so revealing a term twice yields two flat
+terms whose candidate indices do not correspond. Layer three asks for
+contention, then for a weight, then fires — three passes over one state — so
+the adapter caches the reveal per state. Any future backend that steps a term
+inherits this requirement.
+
+**3. `Bind` is the right granularity, and one arrow per receipt was not.**
+The plasticity use case is a *mixed* receipt — consume the datum, peek the
+belief — so peek cannot be a property of the receipt's arrow. Splitting
+`subjs: Vec<Name>` into `binds: Vec<Bind>` puts peek on the datum and
+persistence on the receipt, which is what `rem:linear` says they are. The peek
+flag scores before the subject, so a peek and a consume on one channel are
+never congruent.

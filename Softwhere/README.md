@@ -28,6 +28,8 @@ cargo run -p f1r3ware -- --theory           # the rho theory as an egglog progra
 | `fw-check` | §7.2, §10.4, §12 — the interval evaluator and the budget |
 | `fw-parse` | the spec-facing surface syntax (see the Q9 note in that crate) |
 | `fw-conform` | §14 — the obligations, as a reusable suite |
+| `fw-grade` | §15 — stage two, layer two: one resolution arithmetic, four disciplines |
+| `fw-sim` | stage two, layer three: `Crisp`, `Stochastic`, `JumpChain`, and the PLN learning rule |
 
 ## The four ideas the implementation turns on
 
@@ -83,3 +85,18 @@ it is honest about its own incompleteness: when N6's permutation search
 exceeds `perms` the term is flagged pseudo-canonical, and
 `EquationalEngine::equal` returns **unknown** rather than false. A cut-short
 search is not evidence of non-congruence.
+
+## Stage two, in one paragraph
+
+Grading needs nothing from the context-label apparatus, because with `true` on
+the right of `⊨` there is no outer modality: the checker stops checking and
+becomes an *elaborator*, turning a term whose receipts carry graded clauses
+into a weighted transition structure that a backend then runs. So `fw-grade`
+and `fw-sim` sit on Phases 0–3 and the label phases are deferred. `fw-grade`
+depends on nothing at all — layer two's arithmetic needs candidate indices and
+clause values, never the arena — and `fw-sim::adapter` is the whole of the
+wiring back to `fw-arena` and `fw-lts`.
+
+The judgement gains a parameter: `P ⊨_{β; Λ} φ`, with `Λ` a rate environment
+rather than a budget component. A uniform `Λ` is exactly a choice of time unit
+and has no other content, which is `ob:clock`; a non-uniform `Λ` is kinetics.

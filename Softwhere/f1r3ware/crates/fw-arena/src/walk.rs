@@ -102,15 +102,17 @@ impl Arena {
                     subj: self.map_name(&subj, m, dnew, dvar),
                     payload: self.map_term(payload, m, dnew, dvar),
                 },
-                Comp::Recv { arrow, subjs, guard, body } => {
+                Comp::Recv { arrow, binds, guard, body } => {
                     // Subjects are *not* in the binder's scope (Definition
                     // 3.2); the guard and the body both are.
-                    let subjs2: Vec<Name> =
-                        subjs.iter().map(|s| self.map_name(s, m, dnew, dvar)).collect();
-                    let k = subjs.len() as u32;
+                    let binds2: Vec<Bind> = binds
+                        .iter()
+                        .map(|b| Bind { subj: self.map_name(&b.subj, m, dnew, dvar), peek: b.peek })
+                        .collect();
+                    let k = binds.len() as u32;
                     let guard2 = self.map_form(guard, m, dnew, dvar + k);
                     let body2 = self.map_term(body, m, dnew, dvar + k);
-                    Comp::Recv { arrow, subjs: subjs2, guard: guard2, body: body2 }
+                    Comp::Recv { arrow, binds: binds2, guard: guard2, body: body2 }
                 }
                 Comp::Drop(n) => Comp::Drop(self.map_name(&n, m, dnew, dvar)),
                 Comp::New { count, body } => {
@@ -186,9 +188,9 @@ impl Arena {
                 self.name_uses_bound(subj, dnew, out);
                 self.uses_bound(*payload, dnew, out);
             }
-            Comp::Recv { subjs, guard, body, .. } => {
-                for s in subjs {
-                    self.name_uses_bound(s, dnew, out);
+            Comp::Recv { binds, guard, body, .. } => {
+                for b in binds {
+                    self.name_uses_bound(&b.subj, dnew, out);
                 }
                 self.form_uses_bound(*guard, dnew, out);
                 self.uses_bound(*body, dnew, out);

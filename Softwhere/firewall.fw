@@ -32,6 +32,18 @@ proc Ungrounded2 = c!(0) | for( y <- c where ~<0>true ){ 0 }
 // A dead guard: present, and cannot move (Remark 5.4).
 proc Dead = c!(0) | for( y <- c where false ){ 0 }
 
+// Decision G3: peek. The datum is read and left where it rests, so the
+// belief on `b` outlives the receipt that consulted it. This is what
+// restores rem:plastic under the redex frame, and it closes op:plasticity
+// and Q6 together.
+proc Peek = b!(0) | for( y <<- b ){ d!(0) }
+
+// Two peeks and one consume of one datum: one conflict component, and a
+// single maximal matching holding all three. The asymmetry lives in the
+// matching, not in the component.
+proc PeekAndEat = b!(0) | for( y <<- b ){ 0 } | for( z <<- b ){ 0 }
+                       | for( w <- b ){ 0 }
+
 form Live     = <0>true
 form Reaches0 = ev 0
 

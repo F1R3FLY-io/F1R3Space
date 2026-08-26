@@ -1,0 +1,16 @@
+[package]
+name = "fw-sim"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Layer three of F1R3Ware stage two: trajectories, one implementation per backend."
+
+[dependencies]
+fw-grade = { path = "../fw-grade" }
+fw-arena = { path = "../fw-arena" }
+fw-lts = { path = "../fw-lts" }
+fw-check = { path = "../fw-check" }
+fw-logic = { path = "../fw-logic" }
+
+[dev-dependencies]
+fw-parse = { path = "../fw-parse" }
